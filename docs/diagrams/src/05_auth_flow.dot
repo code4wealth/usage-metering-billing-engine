@@ -1,0 +1,9 @@
+digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nodesep=0.45, ranksep=0.55]; node [fontname="DejaVu Sans", fontsize=10, style="filled", fillcolor="#EAF0FA", color="#1F3A5F"]; edge [fontname="DejaVu Sans", fontsize=9, color="#444444"];
+ node [shape=box, style="rounded,filled"];
+ a [label="Receive X-API-Key header"]; b [label="Present and well-formed?\n(ume_<prefix8>_<secret43>)", shape=diamond, fillcolor="#FFF1CC"];
+ x [label="401 invalid_api_key\n(same message for all failures)", fillcolor="#F8D7CF"];
+ c [label="Split prefix / secret"]; d [label="SELECT api_keys WHERE key_prefix = :prefix"]; e [label="Found and revoked_at IS NULL?", shape=diamond, fillcolor="#FFF1CC"];
+ f [label="SHA-256(full presented key)"]; g [label="hmac.compare_digest(computed, stored hash)", shape=diamond, fillcolor="#FFF1CC"];
+ h [label="Set request.state.tenant_id\n(from DB, never from client input)", fillcolor="#DDEFD9"]; i [label="Update last_used_at (best effort)", fillcolor="#DDEFD9"];
+ a -> b; b -> x [label="no"]; b -> c [label="yes"]; c -> d -> e; e -> x [label="no"]; e -> f [label="yes"]; f -> g; g -> x [label="no"]; g -> h [label="yes"]; h -> i;
+}

@@ -1,0 +1,9 @@
+digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nodesep=0.45, ranksep=0.55]; node [fontname="DejaVu Sans", fontsize=10, style="filled", fillcolor="#EAF0FA", color="#1F3A5F"]; edge [fontname="DejaVu Sans", fontsize=9, color="#444444"];
+ node [shape=ellipse];
+ start [shape=point]; free [label="free / active"]; pend [label="checkout pending\n(no row change until Stripe confirms)", shape=box, style="rounded,filled"];
+ pro [label="pro / active", fillcolor="#DDEFD9"]; pd [label="pro / past_due\n402 on /v1/*", fillcolor="#FFF1CC"]; up [label="pro / unpaid\n402 on /v1/*", fillcolor="#F8D7CF"]; can [label="canceled", fillcolor="#DDDDDD"];
+ start -> free [label="POST /tenants"]; free -> pend [label="POST /subscriptions"]; pend -> pro [label="checkout.session.completed\n/ invoice.paid"];
+ pro -> pd [label="invoice.payment_failed"]; pd -> pro [label="invoice.paid"]; pd -> up [label="subscription.updated\n(status=unpaid)"]; up -> pro [label="invoice.paid"];
+ pro -> can [label="subscription.deleted"]; pd -> can [label="subscription.deleted"]; up -> can [label="subscription.deleted"];
+ can -> free [label="D-6: new Free row\nactivated (same txn)"];
+}

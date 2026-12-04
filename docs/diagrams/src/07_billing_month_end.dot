@@ -1,0 +1,10 @@
+digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nodesep=0.45, ranksep=0.55]; node [fontname="DejaVu Sans", fontsize=10, style="filled", fillcolor="#EAF0FA", color="#1F3A5F"]; edge [fontname="DejaVu Sans", fontsize=9, color="#444444"];
+ node [shape=box, style="rounded,filled"];
+ t [label="APScheduler CronTrigger (UTC)\nday 1 00:00:05 -> closes previous month\ncoalesce=True, max_instances=1, misfire_grace_time=3600", fillcolor="#E8E0F5"];
+ l [label="For each tenant with a subscription\nactive during the closed period"];
+ s [label="SUM(call_count, total_tokens, cost_micro_usd)\nFROM usage_records for [period_start, period_end)\nstatus = succeeded"];
+ b [label="base_fee_micro_usd = plan base price (config)\n(D-2: flat fee; usage cost shown for reporting)"];
+ i [label="INSERT invoices\nON CONFLICT (tenant_id, period_start) DO NOTHING\ntotal = usage_cost + base_fee (CHECK)", fillcolor="#FFF1CC"];
+ w [label="Stripe invoice.paid / invoice.payment_failed\nwebhooks update invoices, payments, subscription status", fillcolor="#EAF0FA"];
+ t -> l -> s -> b -> i -> w;
+}

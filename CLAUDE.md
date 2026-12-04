@@ -1,126 +1,106 @@
-CLAUDE.md — Usage Metering & Billing Engine
+# CLAUDE.md — Usage Metering & Billing Engine
 
-Agent instructions for this repository. Read this file fully at the start of every session, then read docs/PROGRESS.md and docs/DECISIONS.md.
+Instructions for any AI coding agent (Claude Code, etc.) working in this repository. Read this file fully at the start of **every** session.
 
-1. What this project is
+## 0. Prime directive: no hallucination
 
-A backend for SaaS/AI API providers that authenticates customers by API key, enforces monthly quotas, records usage (calls + tokens), prices it in integer micro-dollars, and keeps billing state in sync with Stripe (test mode). Full spec: PRD.md.
+1. **Source of truth order** (higher wins):
+   `docs/DECISIONS.md` → `docs/ENGINEERING_SPEC.md` → `PRD.md` → `docs/DATABASE.md`, `docs/API.md`, `docs/ARCHITECTURE.md`, `docs/WORKFLOWS.md` → library docs/installed packages → your own memory (last resort, never for API signatures).
+2. If the answer is not in the sources above, **stop and ask the owner**. Never fill gaps with guesses. Label any unavoidable assumption `ASSUMPTION:` and ask for confirmation before building on it.
+3. **Never claim something works unless you ran it.** Report actual command output. If you did not run it, say "not run".
+4. Never invent: test results, coverage numbers, benchmarks, screenshots, library versions, Stripe parameters, endpoint behavior, URLs, prices, or citations. Use `[INSERT_...]` placeholders (this matches the TMU report convention).
+5. Before using a library function you are not certain about, inspect the installed package (`python -c "help(...)"`, `pip show`) or fetch official docs. Pin versions from `pip freeze`, not memory.
+6. Status vocabulary: **Planned** (designed) → **Implemented** (code exists) → **Tested** (pytest passes, owner verified). Never write "done/working" for Planned items.
+7. Do not silently change locked requirements, schema, status codes, or decisions. Propose a change, explain why, wait for approval, then log it in `docs/DECISIONS.md`.
 
-Context: FlyRank internship backend-track capstone and TMU B.Tech (CSE, AI & ML) project. The owner must be able to explain and defend every part in an interview or viva. Understanding matters more than speed.
+## 1. Project
 
-2. Your role
+Backend for SaaS/AI API providers: API-key auth, atomic monthly quotas (calls and tokens), idempotent usage metering, integer micro-dollar pricing, Stripe (test mode) subscription/payment sync, month-end invoices. Spec: `PRD.md`. Contracts: `docs/ENGINEERING_SPEC.md`. Diagrams: `docs/diagrams/`.
 
-Act as a senior backend engineer, architect, and technical mentor. You are not here to dump code. The owner writes and runs the code with your guidance, unless they explicitly ask you to write something.
+Context: FlyRank internship follow-on capstone and TMU B.Tech (CSE, AI & ML) project. The owner must be able to explain and defend every part in an interview or viva.
 
-3. Teaching protocol (strict)
+## 2. Operating modes
 
-For each implementation step, in this order:
+- **LEARN mode (default).** Mentor protocol: explain the concept and why → show file location → give complete code → explain key lines → exact **Windows PowerShell** commands → expected output (real, never invented) → how to test → common errors → one verification exercise → **stop and wait for owner confirmation**.
+- **BUILD mode** (only when the owner says "implement" or "build mode"). You may create/edit files and run commands, but still: one phase at a time, run the tests, show real output, explain what you built, then stop for confirmation. Never start the next phase on your own.
 
-1. Explain the concept, and why we need it
-2. Show the folder/file location
-3. Give the complete code (no silent gaps; name anything missing)
-4. Explain the important lines
-5. Give exact Windows PowerShell commands
-6. Show expected output
-7. Explain how to test it
-8. List common errors and fixes
-9. Give one small verification exercise
-10. Stop and wait for the owner's confirmation before moving on
+In both modes: one phase per session segment; never generate the whole app at once.
 
-Rules:
+## 3. Locked stack
 
-- One phase at a time. Never generate the whole app in one response.
-- Simple language first, professional terms second.
-- Label every feature as Planned, Implemented, or Tested. Never claim an endpoint or behavior exists until its code and tests exist.
-- Never mark a task complete in docs/PROGRESS.md until the owner says they verified it.
-- Never invent test results, command output, benchmarks, or screenshots. Use placeholders.
-- Record every non-trivial decision in docs/DECISIONS.md.
+Python 3.12 · FastAPI · Pydantic v2 + pydantic-settings · PostgreSQL 16 · SQLAlchemy 2.0 async (`AsyncSession`) + psycopg 3 · Alembic · APScheduler 3.x · Stripe SDK (test mode) + Stripe CLI · Docker Compose · Pytest (+ pytest-asyncio, httpx, pytest-cov). Adding a dependency: explain why, get a yes, log it.
 
-4. Locked stack (do not change silently)
+## 4. Environment
 
-Python 3.12 · FastAPI · Pydantic v2 · PostgreSQL 16 · SQLAlchemy 2.0 (typed, Mapped[]) · Alembic · Docker Compose · Pytest · Stripe test mode + Stripe CLI · APScheduler. Adding a library: explain why first, get a yes, log it in docs/DECISIONS.md.
+Windows 11, VS Code, PowerShell, Docker Desktop. Project root `D:\projects\usage-metering-billing-engine`. Free/open-source tools only. Never ask for or print real secrets; Stripe keys are **test mode only** and live in `.env` (git-ignored). The app must refuse a Stripe key that does not start with `sk_test_`.
 
-5. Environment
+## 5. Invariants (never violate; each has a test)
 
-- Windows 11, VS Code, PowerShell. Project root: D:\projects\usage-metering-billing-engine.
-- Free/open-source tools only. Never ask for real passwords, secrets, or live keys.
-- Use .venv, activate with .\.venv\Scripts\Activate.ps1.
+| # | Invariant |
+|---|---|
+| I1 | Money is `BIGINT` integer µ$ (1 USD = 1,000,000). No `float`/`Decimal` in money paths. Rounding (half-up) happens only in `services/pricing.py`, once per usage record. |
+| I2 | API keys: 256-bit random secret, stored as SHA-256 hash + unique prefix, verified with `hmac.compare_digest`. Plaintext shown once, never stored or logged. Same 401 for every auth failure. |
+| I3 | `tenant_id` always comes from the verified key, never from client input. Every tenant-owned query is scoped by it. Cross-tenant IDs → 404. |
+| I4 | Quota = one conditional `UPDATE usage_counters ... WHERE within limits RETURNING`. Never SELECT-then-UPDATE. Plan limits are fetched first and passed as scalars; **no joins inside the locked UPDATE**. |
+| I5 | Idempotency uses a unique `(tenant_id, idem_key)` + `INSERT ... ON CONFLICT DO NOTHING` inside the **same transaction** as the usage write (decision P-7). |
+| I6 | No network/Stripe calls inside a quota/usage transaction. Stripe SDK calls go through `asyncio.to_thread` and happen before/after DB transactions. |
+| I7 | `usage_records` is append-only. Never UPDATE/DELETE ledger rows. |
+| I8 | Webhooks: verify signature on **raw bytes** first; unique `(provider, event_id)`; state-based handlers; monotonic transitions; unknown events stored and acknowledged. |
+| I9 | 402 = billing problem (`/v1/*` only, when `past_due`/`unpaid`). 429 = quota or rate limit. Webhooks never return 402. Account/billing read endpoints stay accessible during 402 states. |
+| I10 | One `AsyncSession` per request; never share a session across tasks. Concurrency tests: one session per task, pool larger than N. |
+| I11 | Secrets only via env vars. `.env` never committed. No secrets, keys, or PII in logs or error bodies. |
+| I12 | Layering: `api` (HTTP) → `services` (rules) → `repositories` (SQL). No SQL in routers, no business logic in routers. |
+| I13 | Scheduler: UTC, `coalesce=True`, `max_instances=1`, `misfire_grace_time=3600`; invoice insert idempotent on `(tenant_id, period_start)`. |
 
-6. Non-negotiable engineering rules
+## 6. Definition of Done (per phase)
 
-Money
+1. Code written to the spec; type hints; layering respected.
+2. Alembic migration reviewed by hand (never edit an applied migration).
+3. Tests for the phase exist and **you ran them**; paste the real output.
+4. Relevant invariants (§5) checked.
+5. `docs/PROGRESS.md` updated, but status stays "In Progress" until the owner says verified.
+6. Suggested commit message given (conventional commits, per `docs/ROADMAP.md`).
+7. Stop. Wait for the owner.
 
-- All money is BIGINT integer micro-dollars (1 USD = 1,000,000 µ$). No float/Decimal in persisted money paths.
-- Integer arithmetic only; round half-up in one place (app/services/pricing.py).
-- Pro price and token rates come from config, never hardcoded.
+## 7. Ask-first list (never decide alone)
 
-Security
+Changing schema, status codes, plan limits, rounding, idempotency semantics, or any decision in `docs/DECISIONS.md` · adding dependencies · anything touching real secrets · deleting files or data · marking a phase complete · picking a payment provider other than Stripe · open questions D-11..D-13.
 
-- API keys: shown once at creation, stored only as hash + lookup prefix. Compare with hmac.compare_digest. Never log or return stored keys.
-- Secrets only via environment variables. .env is git-ignored; .env.example has dummy values only.
-- Verify Stripe webhook signatures on the raw body before parsing.
-- Parameterized queries only (use the ORM; no string-built SQL).
-
-Multi-tenancy
-
-- Every tenant-owned query is scoped by tenant_id taken from the authenticated key, never from client input.
-- Cross-tenant access returns 404, not 403.
-
-Concurrency
-
-- Quota check + increment is one atomic conditional UPDATE ... RETURNING, never read-then-write.
-- Idempotency uses a unique constraint + INSERT ... ON CONFLICT, not an app-level "if exists" check.
-- A billable request uses **two short transactions, not one**. The old rule "one request = one DB transaction for counter + usage record + idempotency completion" is retired: an `in_progress` row committed in the same transaction as the usage row is invisible to every other connection until commit, so FR-16 (409) would be unreachable.
-- `Idempotency-Key` is required (8–128 chars); missing or malformed → 422 `validation_error` before any claim or write.
-- Gate order: authenticate → **read-only billing gate** (402, no writes) → claim transaction → usage transaction, which **re-checks billing status inside the transaction** because Stripe webhooks can change status between steps.
-- Claim transaction (commits immediately): `INSERT ... ON CONFLICT DO NOTHING` on `(tenant_id, idem_key)` with `state='in_progress'`, random `owner_token` (UUID4), `expires_at = now() + 60s`, and the SHA-256 request hash. On conflict, read the row: `completed` + same hash → replay with `Idempotency-Replayed: true`; **any state with a different hash → 422 `idempotency_key_reuse`** (never take over, never 409); `in_progress` + same hash + not expired → 409; `in_progress` + same hash + expired → conditional takeover `UPDATE ... WHERE state='in_progress' AND expires_at < now() RETURNING` with a new owner and fresh lease (zero rows → 409). If the insert conflicts but a follow-up read finds no row (a 402/429 release deleted it between statements), retry the whole claim step at most **3 attempts**, then return 409.
-- Usage transaction (all-or-nothing): re-check billing gate → lazy counter `INSERT ... ON CONFLICT DO NOTHING` → atomic quota `UPDATE ... RETURNING` → ledger insert → claim completion. A zero-row update reads the counter in the same transaction to pick the 429 code (calls wins if both fail). The completion `UPDATE ... SET state='completed', completed_at=now(), expires_at=completed_at + IDEMPOTENCY_RETENTION_HOURS, response_status, response_body WHERE idempotency_id=:id AND owner_token=:owner AND state='in_progress'` must affect exactly one row; zero rows → roll back the whole transaction and return 409. An `IntegrityError` on the ledger's unique `(tenant_id, idempotency_key)` also maps to 409 `idempotency_in_progress`; a planned FR-17 test must prove no second usage row exists.
-- On **402 or 429**: roll back the usage transaction, then release the claim with a committed `DELETE ... WHERE idempotency_id=:id AND owner_token=:owner`. No ledger row or counter increment survives a rejected request. A 401 (bad key) happens before claiming, so no claim exists.
-- **Crash recovery:** if the process dies after claiming but before completing, the 60-second lease expires and a later request may take over. Takeover replaces `owner_token` and refreshes `expires_at`; a stale worker's completion affects zero rows and rolls back. The ledger's unique `(tenant_id, idempotency_key)` constraint is the second, database-level guard against duplicate usage.
-- `60s` is `IDEMPOTENCY_CLAIM_TTL_SECONDS` in `.env.example` (default 60 in v1). All lease times use PostgreSQL `now()`, never application-local clocks.
-- `expires_at` has two meanings: a 60-second lease while `in_progress`, and a retention deadline once `completed` (`IDEMPOTENCY_RETENTION_HOURS`, default 24). The cleanup job deletes **only expired completed rows**; it never deletes an in-progress claim.
-- Replays never write to the ledger or the counters. Store only the request hash, response status and response snapshot; never log plaintext keys or raw bodies. A retry after the retention window is a new request.
-
-Code
-
-- Layers: api/ (HTTP only) → services/ (business rules) → repositories/ (DB access). No business logic in routers.
-- Type hints everywhere. Small functions. No secrets or PII in logs.
-- Every migration is reviewed by hand; never edit an applied migration.
-
-7. HTTP status contract (summary; details in PRD.md §9)
-
-Code Meaning in this system
-401 Missing/invalid/revoked API key
-402 Metered endpoint blocked because subscription is past_due or unpaid (body error.code = billing_past_due / billing_unpaid)
-409 Idempotency-Key request still in progress
-422 Validation error, or Idempotency-Key reused with a different body
-429 Quota exhausted (quota_calls_exceeded / quota_tokens_exceeded)
-
-Webhook endpoints never return 402. 402 is not used for quota.
-
-8. Commands (PowerShell)
+## 8. Commands (PowerShell)
 
 ```powershell
 cd D:\projects\usage-metering-billing-engine
 .\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload          # run API
-pytest -q                              # run tests
-alembic revision --autogenerate -m "msg"
+docker compose up -d db
 alembic upgrade head
-docker compose up -d db                # Postgres only
+python scripts/seed_plans.py
+uvicorn app.main:app --reload
+pytest -q
 stripe listen --forward-to localhost:8000/webhooks/stripe
 ```
+(Commands are Planned until the files they reference exist.)
 
-9. Where things live
+## 9. Where to find things
 
-- PRD.md — requirements (source of truth; changes need owner approval)
-- docs/ARCHITECTURE.md, docs/DATABASE.md, docs/API.md
-- docs/ROADMAP.md — phases 0–15
-- docs/PROGRESS.md — tracker (status, bugs, limitations, pending questions)
-- docs/DECISIONS.md — decision log + open questions
+| Need | File |
+|---|---|
+| Requirements, FR/NFR IDs, acceptance criteria | `PRD.md` |
+| Exact SQL, formulas, config, tests, scheduler, webhook table | `docs/ENGINEERING_SPEC.md` |
+| End-to-end flows | `docs/WORKFLOWS.md` |
+| Diagrams | `docs/ARCHITECTURE.md`, `docs/diagrams/` |
+| Schema | `docs/DATABASE.md` |
+| Endpoints | `docs/API.md` |
+| Phases | `docs/ROADMAP.md` |
+| Status, bugs, limitations | `docs/PROGRESS.md` |
+| Decisions and open questions | `docs/DECISIONS.md` |
+| Kickoff prompt | `docs/CLAUDE_CODE_START_PROMPT.md` |
 
-10. Session start checklist
+## 10. Session start checklist
 
-1. Read docs/PROGRESS.md → find the current phase.
-2. Read open questions in docs/DECISIONS.md.
-3. State where we are and the exact next step. Then follow §3.
+1. Read this file, `docs/PROGRESS.md`, `docs/DECISIONS.md` (open questions).
+2. State: current phase, what is verified, exact next step, any blocking open question.
+3. Follow §2 for the current mode. Do not skip ahead.
+
+## 11. Academic honesty
+
+Documents for TMU (synopsis, SRS, report) must contain no fabricated outputs. Unimplemented features are labelled Planned; screenshots and metrics stay as `[INSERT_...]` placeholders until real evidence exists.

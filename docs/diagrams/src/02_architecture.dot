@@ -1,0 +1,18 @@
+digraph G { rankdir=TB; compound=true; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nodesep=0.45, ranksep=0.55]; node [fontname="DejaVu Sans", fontsize=10, style="filled", fillcolor="#EAF0FA", color="#1F3A5F"]; edge [fontname="DejaVu Sans", fontsize=9, color="#444444"];
+ client [label="API client / Swagger UI", shape=box];
+ stripe [label="Stripe (test mode)\n+ Stripe CLI", shape=box];
+ subgraph cluster_app { label="FastAPI application (single deployable)"; style="rounded,filled"; fillcolor="#FAFBFD"; color="#1F3A5F";
+  subgraph cluster_mw { label="Middleware"; style="rounded"; mw1 [label="request-id\n+ structured logging"]; mw2 [label="per-key rate limiter\n(exempt /health*, /webhooks/*)"]; }
+  subgraph cluster_api { label="api/  (HTTP only)"; style="rounded"; r1 [label="tenants / api-keys"]; r2 [label="plans / subscriptions"]; r3 [label="/v1/usage/simulate"]; r4 [label="usage / billing reports"]; r5 [label="/webhooks/stripe"]; r6 [label="/health"]; deps [label="deps: auth +\nbilling gate", fillcolor="#FFF1CC"]; }
+  subgraph cluster_svc { label="services/  (business rules)"; style="rounded"; s1 [label="auth"]; s2 [label="tenants"]; s3 [label="subscriptions"]; s4 [label="quota\n(atomic UPDATE)", fillcolor="#FFF1CC"]; s5 [label="idempotency", fillcolor="#FFF1CC"]; s6 [label="metering"]; s7 [label="pricing\n(pure, integer µ$)"]; s8 [label="billing /\ninvoicing"]; s9 [label="webhooks"]; s10 [label="reporting"]; }
+  sched [label="APScheduler\n(UTC month-end job)", fillcolor="#E8E0F5"];
+  subgraph cluster_repo { label="repositories/  (SQLAlchemy 2.0, tenant-scoped)"; style="rounded"; rp [label="repositories"]; }
+ }
+ pg [label="PostgreSQL 16\n10 tables", shape=cylinder, fillcolor="#E3F2E1"];
+ client -> mw1; mw1 -> mw2; mw2 -> deps; deps -> r3; deps -> r1; deps -> r2; deps -> r4;
+ stripe -> r5 [label="signed events"]; r5 -> s9; deps -> s1;
+ r1 -> s2; r2 -> s3; r3 -> s5; r3 -> s4; r3 -> s6; s6 -> s7; r4 -> s10;
+ s9 -> s3; s9 -> s8; sched -> s8; s3 -> stripe [label="Checkout", style=dashed];
+ s1 -> rp; s2 -> rp; s3 -> rp; s4 -> rp; s5 -> rp; s6 -> rp; s8 -> rp; s9 -> rp; s10 -> rp;
+ rp -> pg;
+}
