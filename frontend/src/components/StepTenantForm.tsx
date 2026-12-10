@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Building2, Mail } from 'lucide-react';
+import { ArrowRight, Building2, Mail } from 'lucide-react';
 import { register } from '../api/client';
 import { ApiError, errorMessage, sampleTenant, validateTenant } from '../api/contracts';
 import type { ApiMode, FieldErrors, Registration, TenantDetails } from '../api/contracts';
@@ -63,5 +63,8 @@ export function StepTenantForm({ details, onChange, mode, submission, onRegister
       <PrimaryButton busy={submission.busy}>{submission.busy ? 'Creating workspace…' : 'Create Account & Generate Key'}</PrimaryButton>
       <span className="sr-only" role="status">{submission.busy ? 'Creating workspace…' : ''}</span>
     </form>
+    <p className="auth-switch-link">
+      Already have a saved key? <a href="#/dashboard">Authorize existing workspace <ArrowRight size={13} /></a>
+    </p>
   </>;
 }

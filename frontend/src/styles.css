@@ -54,6 +54,12 @@ code, pre, .font-mono, .eyebrow, .step-number, .console-section, .live-badge, .c
 .input-shell > svg { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); pointer-events: none; color: #6e817b; }
 .input-shell input { display: block; width: 100%; height: 47px; padding: 0 13px 0 41px; background: #fff; color: #182a24; border: 1px solid #cdd7d3; border-radius: 8px; font-size: 14px; box-shadow: 0 1px 2px #18342b05; transition: border-color .14s, box-shadow .14s; }
 .input-shell input::placeholder { color: #77847f; }
+.input-shell.has-toggle input { padding-right: 42px; }
+.input-visibility-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; color: #5d6e67; background: transparent; border: 0; }
+.input-visibility-toggle:hover { background: #eef4f1; color: #163b2d; }
+.auth-switch-link { margin-top: 16px; font-size: 13px; color: #52615b; }
+.auth-switch-link a { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #175c43; text-decoration: none; }
+.auth-switch-link a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .input-shell input:focus { outline: 0; border-color: #40846c; box-shadow: 0 0 0 3px #1a86621a; }
 .input-shell input:focus-visible { outline: 2px solid #40846c; outline-offset: 1px; }
 .input-shell input[aria-invalid=true] { border-color: #ae4c3e; }

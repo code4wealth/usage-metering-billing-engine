@@ -267,3 +267,8 @@ Verification: `npm run build` passed, including TypeScript and split production 
 - Switched frontend default API mode in `frontend/src/main.tsx` to `live` unless `VITE_API_MODE === 'mock'` (preserving Playwright's `VITE_API_MODE=mock` config while giving real users live FastAPI + PostgreSQL out of the box).
 - Added `/api/health/ready` status indicator (`frontend/src/api/health.ts`) on onboarding & connect screens, 15s request timeouts + enriched HTTP/network error messages (`client.ts`, `contracts.ts`), Stripe Checkout return banner handling (`checkout=success|cancel`), and live 10s + tab-focus real-time report auto-sync with `429` backoff and `401` disconnect safety (`DashboardWorkspace.tsx`, `TenantWorkspaceContext.tsx`).
 - Added unit tests in `frontend/tests/production-readiness.spec.ts`. Note: Docker Compose build/runtime and Python pytest require local Windows Docker/PostgreSQL/venv and remain owner-verified outside this Node-only sandbox.
+
+## Final structure & authorization polish — In Progress
+
+- Added direct sign-in link (`Already have a saved key? Authorize existing workspace`) on `#/` (`StepTenantForm.tsx`) and centered/structured `.connect-view` (`DashboardWorkspace.tsx`) with `X-API-Key` authorization badge, format hint, and Show/Hide key toggle.
+- Upgraded `KeysView` (`#/keys` in `WorkspaceViews.tsx`) with structured header toolbar, current-session badge, active/revoked status pills, and inline key revocation with active-session warning.

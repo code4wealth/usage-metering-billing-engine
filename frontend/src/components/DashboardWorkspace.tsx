@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowRight, ChevronDown, FlaskConical, KeyRound, LockKeyhole, Radio, RefreshCw } from 'lucide-react';
+import { ArrowRight, ChevronDown, Eye, EyeOff, FlaskConical, KeyRound, LockKeyhole, Radio, RefreshCw, ShieldCheck } from 'lucide-react';
 import { connectWorkspace } from '../api/dashboard';
 import { mockConnection, mockReport, previewAccount, previewProActiveAccount } from '../api/dashboardMock';
 import type { MockBillingPreview } from './ThreeTierPlanModal';
@@ -57,6 +57,7 @@ export function DashboardWorkspace({ page, mode, workspace, onModeChange, onSnap
   const [syncRateLimited, setSyncRateLimited] = useState(false);
   const [health, setHealth] = useState<BackendHealth | null>(null);
   const [healthTick, setHealthTick] = useState(0);
+  const [showConnectKey, setShowConnectKey] = useState(false);
   const lastRollover = useRef('');
   const lastSyncMs = useRef(0);
   const { run, busy } = useRequest();
@@ -240,7 +241,7 @@ export function DashboardWorkspace({ page, mode, workspace, onModeChange, onSnap
             ? <Suspense fallback={<p role="status">Loading pipeline canvas…</p>}><MeteringPipelineCanvas mock={mode === 'mock'} onCommandHub={() => setSimulatorView('command')} /></Suspense>
             : <MeteringCommandLauncher mock={mode === 'mock'} onOpenMeter={() => setSimulatorView('meter')} onOpenPipeline={() => setSimulatorView('pipeline')} onOpenOperations={() => setSimulatorView('operations')} />)}
       {page === 'ledger' && <TelemetryAuditLogView key={connection.workspace.id} />}
-      {page === 'keys' && <KeysView key={connection.workspace.id} report={report} connection={connection} mock={mode === 'mock'} onKeyCreated={refresh} />}
+      {page === 'keys' && <KeysView key={connection.workspace.id} report={report} connection={connection} mock={mode === 'mock'} onKeyCreated={refresh} onError={failed} />}
       {page === 'billing' && <Suspense fallback={<p role="status">Loading plans &amp; billing…</p>}><PlansBillingPage mock={mode === 'mock'} busy={busy} statusMessage={message || checkoutBanner} onUpgrade={upgrade} onOpenModal={() => setPlanModalOpen(true)} /></Suspense>}
       {page === 'settings' && <Suspense fallback={<p role="status">Loading tenant settings…</p>}><TenantSettingsPage mock={mode === 'mock'} onDisconnect={disconnect} /></Suspense>}
       {planModalOpen && <Suspense fallback={null}><ThreeTierPlanModal mock={mode === 'mock'} onClose={() => setPlanModalOpen(false)} onPreviewMockBilling={demo ? previewMockBilling : undefined} /></Suspense>}
@@ -249,15 +250,15 @@ export function DashboardWorkspace({ page, mode, workspace, onModeChange, onSnap
           <Radio size={13} />{liveSync.rateLimited ? 'Live sync paused (429 backoff)' : liveSync.enabled ? `Live sync · 10s${liveSync.lastSyncedAt ? ` (${liveSync.lastSyncedAt} UTC)` : ''}` : 'Live sync paused'}
         </button>}
         {!demo && <button onClick={disconnect} disabled={busy}><LockKeyhole size={13} />Disconnect key</button>}</footer>
-    </> : <>{page === 'playground' && <MeteringCommandLauncher mock={mode === 'mock'} onModeChange={onModeChange} onConnect={() => { password.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); password.current?.focus(); }} />}<section className="dash-card workspace-view connect-view"><div className="connect-mark"><KeyRound size={22} /></div><h2>Connect your saved key</h2>
-      <p>{page === 'playground' ? 'Connect first, then explicitly send a token-count command.' : 'Read the current UTC month’s usage and billing reports.'} Your key stays in memory until you leave the workspace.</p>
+    </> : <>{page === 'playground' && <MeteringCommandLauncher mock={mode === 'mock'} onModeChange={onModeChange} onConnect={() => { password.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); password.current?.focus(); }} />}<section className="dash-card workspace-view connect-view"><div className="connect-header"><div className="connect-mark"><KeyRound size={22} /></div><div><span className="connect-auth-tag"><ShieldCheck size={12} />X-API-Key Authorization</span><h2>Connect your saved key</h2></div></div>
+      <p>{page === 'playground' ? 'Connect first, then explicitly send a token-count command.' : 'Authenticate with your workspace key to read usage, audit logs, and billing.'} Your key stays strictly in tab memory and is cleared on reload or disconnect.</p>
       {mode === 'live' && health && <div className="connect-health-row">
         <button type="button" className={`health-pill is-${health.status}`} title={health.detail} onClick={() => setHealthTick((n) => n + 1)}>
           <i aria-hidden="true" /><span>{health.label}</span>{health.status !== 'ready' && <RefreshCw size={11} aria-hidden="true" />}
         </button>
         {health.status !== 'ready' && <span className="connect-health-hint">{health.detail}</span>}
       </div>}
-      <form onSubmit={authenticate} className="tenant-form"><div className="field"><label htmlFor="dashboard-key">Saved API key</label><div className="input-shell"><KeyRound size={16} /><input id="dashboard-key" ref={password} type="password" autoComplete="off" spellCheck={false} required disabled={busy} placeholder="ume_…" aria-describedby={error ? 'dashboard-error' : undefined} /></div></div>
+      <form onSubmit={authenticate} className="tenant-form"><div className="field"><div className="field-title"><label htmlFor="dashboard-key">Saved API key</label><span>Format: ume_xxxxxxxx_…</span></div><div className="input-shell has-toggle"><KeyRound size={16} /><input id="dashboard-key" ref={password} type={showConnectKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} required disabled={busy} placeholder="ume_…" aria-describedby={error ? 'dashboard-error' : undefined} /><button type="button" className="input-visibility-toggle" aria-label={showConnectKey ? 'Hide key' : 'Show key'} aria-pressed={showConnectKey} onClick={() => setShowConnectKey((prev) => !prev)}>{showConnectKey ? <EyeOff size={15} /> : <Eye size={15} />}</button></div></div>
         <PrimaryButton busy={busy}>Read current quota</PrimaryButton></form>
       <div className="connect-actions"><a className="text-action" href={workspaceHref('')}>New workspace? Create tenant &amp; API key <ArrowRight size={13} /></a></div></section></>}
     {demo && <label className="preview-switch"><FlaskConical size={14} /><span>Preview State:</span><select value={scenario} aria-label="Preview State" disabled={busy} onChange={(e) => selectScenario(e.target.value as PreviewState)}>
