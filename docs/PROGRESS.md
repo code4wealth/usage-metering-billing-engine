@@ -253,3 +253,9 @@ Verification: `npm run build` passed, including TypeScript and split production 
 - Enforced Stripe & webhook truthfulness (Decision D-24, D-6): live mode displays only the real `checkout_url` returned by `POST /subscriptions` and never auto-activates Pro without signed `/webhooks/stripe` reconciliation; Mock Preview webhook toggles operate strictly inside local Demo memory.
 - Added `frontend/tests/three-tier-modal.spec.ts` (1 pure unit test + 1 browser test).
 - Validation: `npm run build` (`tsc --noEmit && vite build`) and all 18 pure unit tests across 10 specs passed after edits; browser test execution blocked in sandbox due to missing Chromium headless shell 1255.
+
+## Full-bleed shell layout fix (`dashboard.css` & standalone view CSS) — In Progress
+
+- Fixed desktop CSS Grid column squeeze where hiding `.dashboard-rail` via `:has(...)` left `.dashboard-shell` in `grid-template-columns: 15rem minmax(0, 1fr)` (forcing `.dashboard-main` into a 240px column on `#/ledger`, `#/dashboard`, `#/playground`, and `#/settings`).
+- Updated `frontend/src/dashboard.css` (plus each custom shell stylesheet) to switch `.dashboard-shell` to `display: block` and `.dashboard-main { width: 100%; min-width: 0; }` whenever a custom full-screen view is mounted.
+- Added `#/settings` links to `TelemetryAuditLogView.tsx` and `MeteringCommandLauncher.tsx` rails while preserving existing 6-link test counts in `Operations` and `Pipeline` specs.

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Activity, ArrowRight, ArrowUp, Check, ChevronDown, CreditCard, Gauge, KeyRound, Layers3, LoaderCircle, Plus, RotateCcw, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Terminal, Zap } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUp, Check, ChevronDown, CreditCard, Gauge, KeyRound, Layers3, LoaderCircle, Plus, RotateCcw, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Terminal, Zap } from 'lucide-react';
 import { ApiError, errorMessage } from '../api/contracts';
 import { parseTokenCommand } from '../api/command';
 import type { ApiMode, MeteredCall } from '../api/contracts';
@@ -21,6 +21,7 @@ const routes = [
   { name: 'Usage Ledger', href: '#/ledger', icon: Activity },
   { name: 'API Keys', href: '#/keys', icon: ShieldCheck },
   { name: 'Plans & Billing', href: '#/billing', icon: CreditCard },
+  { name: 'Settings', href: '#/settings', icon: Settings },
 ];
 
 /** Context is optional so the disconnected hub can link to the saved-key form. */

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Activity, ArrowDownToLine, ArrowRight, Bell, Check, ChevronRight, Clock3, CreditCard, Gauge, KeyRound, Layers3, ListFilter, MoreVertical, Search, ShieldCheck, ShieldX, Terminal, X } from 'lucide-react';
+import { Activity, ArrowDownToLine, ArrowRight, Bell, Check, ChevronRight, Clock3, CreditCard, Gauge, KeyRound, Layers3, ListFilter, MoreVertical, Search, Settings, ShieldCheck, ShieldX, Terminal, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { LedgerEntry } from '../api/overview';
 import { dollars, integer, planName } from '../api/overview';
@@ -16,6 +16,7 @@ const navigation: { name: string; href: string; icon: LucideIcon }[] = [
   { name: 'Usage & Audit Log', href: '#/ledger', icon: Activity },
   { name: 'API Keys', href: '#/keys', icon: ShieldCheck },
   { name: 'Plans & Billing', href: '#/billing', icon: CreditCard },
+  { name: 'Settings', href: '#/settings', icon: Settings },
 ];
 
 function Sparkline({ values }: { values: number[] }) {

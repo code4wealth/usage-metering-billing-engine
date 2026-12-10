@@ -1,4 +1,5 @@
 .dashboard-shell { --ink: #162721; --muted: #52615b; --line: #dce3df; --wash: #edf5ef; display: grid; grid-template-columns: 15rem minmax(0,1fr); color: var(--ink); font-size: 14px; }
+.dashboard-shell:has(.audit-frame, .token-overview-frame, .dev-workspace, .frosted-workspace, .tenant-settings-shell, .meter-backdrop, .command-hub, .pipeline-studio, .ops-workspace) { display: block; }
 .dashboard-shell [data-tone=healthy] { --meter: #10b981; --tint: #e9f7ef; --tone: #176346; }
 .dashboard-shell [data-tone=warning] { --meter: #f59e0b; --tint: #fff4d9; --tone: #815200; }
 .dashboard-shell [data-tone=exhausted] { --meter: #f43f5e; --tint: #fff0f2; --tone: #a32945; }
@@ -35,7 +36,7 @@
 .rail-reset { gap: 5px; margin: 9px 0 1px; color: var(--muted); font: 10px var(--font-mono); }
 .rail-plan button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 34px; margin-top: 14px; padding: 7px 10px; border: 1px solid #c9d8ce; border-radius: 6px; background: white; font-size: 12px; font-weight: 620; }
 .setup-link { gap: 7px; min-height: 38px; margin-top: 8px; padding: 0 6px; font-size: 11px; color: var(--muted); }
-.dashboard-main { min-width: 0; }
+.dashboard-main { min-width: 0; width: 100%; }
 .dash-topbar { justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; min-height: 65px; padding: 10px clamp(20px,2.4vw,42px); background: white; border-bottom: 1px solid var(--line); }
 .breadcrumbs, .utc-clock, .period-pill { gap: 7px; white-space: nowrap; color: var(--muted); }
 .breadcrumbs { font-size: 12px; }
