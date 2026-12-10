@@ -1,6 +1,6 @@
 import type { MeteredCall, Usage } from './contracts';
 
-export type Workspace = { id: string; name: string; rootPrefix?: string };
+export type Workspace = { id: string; name: string; email?: string; createdAt?: string; rootPrefix?: string };
 export type DailyUsage = { day: string; calls: number; input_tokens: number; output_tokens: number; cost_micro_usd: number };
 export type PeriodUsage = Usage & {
   period_start: string; period_end: string; input_tokens: number; output_tokens: number;
@@ -14,9 +14,20 @@ export type LedgerEntry = {
   input_tokens: number; output_tokens: number; total_tokens: number; cost_micro_usd: number; status: string;
 };
 export type HistoryPage = { items: LedgerEntry[]; next_cursor: string | null };
+export type PlanSummary = {
+  code: string;
+  base_price_micro_usd: number;
+  monthly_call_limit: number;
+  monthly_token_limit: number;
+  input_rate_micro_per_million: number;
+  output_rate_micro_per_million: number;
+};
 export type DashboardReport = {
   usage: PeriodUsage; subscription: Subscription; billing: BillingSummary; monthlyPrice: number;
   keys: PublicKey[]; history: HistoryPage;
+  pricing?: { input_rate_micro_per_million: number; output_rate_micro_per_million: number };
+  proOffer?: { base_price_micro_usd: number; monthly_call_limit: number; monthly_token_limit: number };
+  plans?: PlanSummary[];
 };
 // Only the mounted workspace holds this connection. Reports and routing state are credential-free.
 export interface DashboardConnection {
@@ -25,6 +36,10 @@ export interface DashboardConnection {
   report(signal: AbortSignal): Promise<DashboardReport>;
   history(cursor: string, signal: AbortSignal): Promise<HistoryPage>;
   simulate(attempt: string, signal: AbortSignal): Promise<MeteredCall>;
+  execute(attempt: string, tokens: { input_tokens: number; output_tokens: number }, signal: AbortSignal): Promise<{ call: MeteredCall; replayed: boolean }>;
+  createKey(label: string, signal: AbortSignal): Promise<PublicKey & { api_key: string }>;
+  revokeKey(keyId: string, signal: AbortSignal): Promise<void>;
+  updateProfile(patch: { name?: string; email?: string }, signal: AbortSignal): Promise<{ name: string; email: string }>;
   upgrade(signal: AbortSignal): Promise<string | null>;
 }
 

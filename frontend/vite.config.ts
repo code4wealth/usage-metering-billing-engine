@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    plugins: [tailwindcss()], server: { proxy }, preview: { proxy },
+    plugins: [tailwindcss()], server: { proxy, allowedHosts: ['.e2b.app'] }, preview: { proxy, allowedHosts: ['.e2b.app'] },
     // This bundle only runs in the browser; React Server Component directives do not apply.
     build: { rolldownOptions: { checks: { moduleLevelDirective: false } } },
   };

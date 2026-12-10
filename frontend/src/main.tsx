@@ -20,7 +20,7 @@ function App() {
   const [mode, setMode] = useState<ApiMode>(import.meta.env.VITE_API_MODE === 'live' ? 'live' : 'mock');
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [snapshot, setSnapshot] = useState(openingSnapshot);
-  const page = route.slice(2) as WorkspacePage;
+  const page = route.slice(2).split('?')[0] as WorkspacePage;
   return <MotionConfig reducedMotion="user">{route.startsWith('#/') && Object.hasOwn(workspacePages, page)
     ? <DashboardWorkspace key={`${mode}:${workspace?.id ?? ''}`} page={page} mode={mode} onModeChange={setMode} workspace={workspace} onSnapshot={setSnapshot} />
     : <main><OnboardingSplitLayout mode={mode} onModeChange={setMode} readyTenant={workspace?.id ?? null} onReady={setWorkspace} snapshot={snapshot} onSnapshot={setSnapshot} /></main>}</MotionConfig>;

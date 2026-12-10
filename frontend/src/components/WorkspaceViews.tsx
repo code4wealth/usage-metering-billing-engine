@@ -1,9 +1,11 @@
+import { CreateSecretKeyModal } from './CreateSecretKeyModal';
+import { LightCreateKeyModal } from './LightCreateKeyModal';
 import { useState } from 'react';
 import { ArrowRight, CreditCard, KeyRound, Play } from 'lucide-react';
 import { sampleTokens } from '../api/contracts';
 import type { MeteredCall } from '../api/contracts';
 import { billingPaused, dollars, maskedPrefix, planName } from '../api/overview';
-import type { DashboardConnection, DashboardReport, HistoryPage } from '../api/overview';
+import type { DashboardConnection, DashboardReport, HistoryPage, PublicKey } from '../api/overview';
 import { LedgerTable } from './OverviewDashboard';
 import { useRequest } from './ui';
 
@@ -30,10 +32,22 @@ export function SimulatorView({ call, onSimulate, busy }: { call: MeteredCall | 
     {call && <div className="tool-result" role="status"><div className="console-label">Response <span>200 OK</span></div><pre>{JSON.stringify(call, null, 2)}</pre></div>}</section>;
 }
 
-export function KeysView({ report }: { report: DashboardReport }) {
+export function KeysView({ report, connection, mock, onKeyCreated }: { report: DashboardReport; connection: DashboardConnection; mock: boolean; onKeyCreated?: () => void }) {
+  const [appearance, setAppearance] = useState<'dark' | 'light'>('light');
+  const [open, setOpen] = useState(false);
+  const [created, setCreated] = useState<PublicKey[]>([]);
+  const keys = [...report.keys, ...created.filter((key) => !report.keys.some((row) => row.id === key.id))];
+  const Modal = appearance === 'dark' ? CreateSecretKeyModal : LightCreateKeyModal;
   return <section className="dash-card workspace-view"><h2>Workspace key prefixes</h2><p>Only public prefixes are listed. The secret is shown once, when a key is issued.</p>
-    <ul className="key-list">{report.keys.map((key) => <li key={key.id}><KeyRound size={16} /><div><code>{maskedPrefix(key.prefix)}</code>{key.label && <p>{key.label}</p>}</div>
-      <span>{key.status}</span></li>)}</ul>{!report.keys.length && <p>No keys listed.</p>}</section>;
+    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', margin: '20px 0' }}>
+      <label>Modal style <select aria-label="Key modal style" value={appearance} onChange={(e) => setAppearance(e.target.value as 'dark' | 'light')}><option value="light">Clean light</option><option value="dark">Obsidian violet</option></select></label>
+      <button className="dash-button primary" onClick={() => setOpen(true)}><KeyRound size={14} />Create Secret Key</button>
+    </div>
+    {open && <Modal workspace={connection.workspace} plan={report.subscription.plan} callLimit={report.usage.api_calls_limit} tokenLimit={report.usage.tokens_limit}
+      rateLimit={report.usage.rate_limit_per_minute} mock={mock} createKey={connection.createKey}
+      onCreated={(key) => { setCreated((rows) => [...rows, key]); onKeyCreated?.(); }} onClose={() => setOpen(false)} />}
+    <ul className="key-list">{keys.map((key) => <li key={key.id}><KeyRound size={16} /><div><code>{maskedPrefix(key.prefix)}</code>{key.label && <p>{key.label}</p>}</div>
+      <span>{key.status}</span></li>)}</ul>{!keys.length && <p>No keys listed.</p>}</section>;
 }
 
 export function BillingView({ report }: { report: DashboardReport }) {

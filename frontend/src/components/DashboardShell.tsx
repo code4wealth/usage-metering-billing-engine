@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Blocks, CalendarDays, ChevronRight, Clock3, CreditCard, Gauge, KeyRound, LayoutDashboard, List, Menu, ShieldAlert, Terminal, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Blocks, CalendarDays, ChevronRight, Clock3, CreditCard, Gauge, KeyRound, LayoutDashboard, List, Menu, Settings, ShieldAlert, Terminal, X } from 'lucide-react';
 import type { ApiMode } from '../api/contracts';
 import { billingPaused, percent, percentLabel, planName, quotaTone, resetClock, utcPeriod } from '../api/overview';
 import type { DashboardReport, Workspace } from '../api/overview';
@@ -8,7 +8,8 @@ import { Brand, ModeSelect } from './ui';
 
 export const workspacePages = {
   dashboard: { label: 'Overview', icon: LayoutDashboard }, playground: { label: 'API Simulator', icon: Terminal },
-  ledger: { label: 'Usage Ledger', icon: List }, keys: { label: 'API Keys', icon: KeyRound }, billing: { label: 'Plans & Billing', icon: CreditCard },
+  ledger: { label: 'Usage Ledger', icon: List }, keys: { label: 'API Keys', icon: KeyRound },
+  billing: { label: 'Plans & Billing', icon: CreditCard }, settings: { label: 'Settings', icon: Settings },
 } as const;
 export type WorkspacePage = keyof typeof workspacePages;
 
@@ -52,7 +53,7 @@ function Rail({ page, workspace, report, onUpgrade, busy, onClose }: Pick<ShellP
     <div className="tenant-chip"><span className="tenant-avatar" aria-hidden="true">{initials || <Blocks size={17} />}</span><div>
       <strong title={workspace?.name}>{workspace?.name || 'Tenant workspace'}</strong>
       <span title={workspace?.id}>{workspace ? `ID: ${workspace.id.slice(0, 8)}…` : 'Key required'}</span></div></div>
-    <nav aria-label="Workspace navigation">{group('Workspace', ['dashboard', 'playground'])}{group('Management', ['ledger', 'keys', 'billing'])}</nav></div>
+    <nav aria-label="Workspace navigation">{group('Workspace', ['dashboard', 'playground'])}{group('Management', ['ledger', 'keys', 'billing', 'settings'])}</nav></div>
     <div className="rail-bottom">{report && <div className="rail-plan" data-tone={quotaTone(used)}>
       <div className="rail-plan-title"><Gauge size={16} /><strong>{planName(report.subscription.plan)} plan</strong></div>
       <div className="rail-load"><span>Quota used</span><b>{percentLabel(used)}</b></div>

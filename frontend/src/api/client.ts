@@ -64,3 +64,15 @@ export async function simulate(mode: ApiMode, key: string, idempotencyKey: strin
     body: JSON.stringify(sampleTokens),
   });
 }
+
+/** Preserve the provider's replay header; never infer a replay from a 200 body. */
+export async function executeMetered(key: string, attempt: string, tokens: { input_tokens: number; output_tokens: number }, signal: AbortSignal): Promise<{ call: MeteredCall; replayed: boolean }> {
+  const response = await fetch(`${apiBase}/v1/usage/simulate`, {
+    method: 'POST', signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
+    headers: { 'X-API-Key': key, 'Idempotency-Key': attempt, 'Content-Type': 'application/json' },
+    body: JSON.stringify(tokens),
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status !== 200 || !data) throw new ApiError(response.status, data?.error?.code ?? 'unexpected_response', response.headers.get('Retry-After'));
+  return { call: data as MeteredCall, replayed: response.headers.get('Idempotency-Replayed') === 'true' };
+}

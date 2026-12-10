@@ -121,3 +121,75 @@ Stop the review services with `docker compose --env-file .env.review -p ume-revi
 - Test-mode USD subscriptions only. No AI inference, overage charges, live payments, refunds, admin UI, cross-process rate limiter or ledger partitioning.
 
 [API contract](docs/API.md) · [Database and migrations](docs/DATABASE.md) · [Architecture](docs/ARCHITECTURE.md) · [Workflows](docs/WORKFLOWS.md) · [Engineering spec and test matrix](docs/ENGINEERING_SPEC.md) · [Roadmap](docs/ROADMAP.md) · [Decisions](docs/DECISIONS.md) · [PRD](PRD.md)
+
+## Command launcher design preview
+
+Open `/#/playground` in the frontend preview for the dark command hub. The overview and audit ledger share the same in-memory workspace session. Returning to onboarding or reloading discards the connection; no secret is put into browser storage.
+
+- Use `120 input, 380 output`, or the 500/5,000-token chips, then explicitly press Send.
+- **Replay Last Key** resends the exact last accepted attempt and payload; the UI uses the response header to distinguish replay from a new write.
+- **5× concurrent** submits five distinct requests and may consume five calls; each outcome is shown separately.
+- Standalone mock quota preview never exhausts a live account. Mock Checkout does not create a Stripe session or activate Pro.
+- Live Checkout requires the configured test-mode backend; activation still comes from verified webhooks.
+- For a network/5xx uncertain outcome, keep the launcher open and retry with its retained original keys. A failed report refresh has a separate read-only retry. Pending keys are not retained after leaving/reloading this screen.
+
+The new launcher, credential dialogs and warm ledger belong to the current Arena review branch, not automatically to the owner's previously tested `83addbc` checkout. Browser/visual acceptance of these changes remains outstanding.
+
+### Token/cost overview preview
+
+`/#/dashboard` now uses the light top-nav analytics view. The month counters and cost total are live shared reports; the chart shows only the API's reported daily window, with a calculated opening monthly balance. Current plan rates are informational and must not be used to reconstruct historical rounded cost shares. Exact input/output cost allocation and 24h/90d/all-time analytics are not supplied by the current API and are explicitly marked unavailable. Workspace settings link back to onboarding, which disconnects the session for credential safety.
+
+### Pipeline canvas (inside Screen 3)
+
+In `/#/playground`, connect a workspace if needed and click **Pipeline Canvas**. **Fire Request** submits the entered token counts using the displayed idempotency key; **New request key** starts a distinct attempt. **Test Duplicate Key Replay** resends the last accepted attempt unchanged. Costs, counters and ledger reports share the existing tenant context.
+
+**Spec View** shows API/SQL contracts; **Verify Step** opens contract details. **Simulate Fail** is an explicitly labeled no-write local scenario, not a server fault-injection endpoint. **Live Run** animates a response-derived illustration, not actual streamed backend spans. Unknown responses never prove rollback. Keep the view mounted to retry uncertain outcomes with the same retained key. **Stripe Webhooks** switches to the signed-event contract graph; it does not send or sign provider events from the browser. Use the documented owner Stripe CLI walkthrough for actual delivery verification.
+
+### Operations grid (inside Screen 3)
+
+In `/#/playground`, click **Operations Grid** for charcoal cards and a bone-cream inspector. Click a card to inspect it; search and filters cover loaded rows, with pagination for older records. **Simulate Metered Call** explicitly sends the 120-input/380-output preset and refreshes shared reports. **Replay Key** is available only for records created by the current mounted grid session; history does not expose old idempotency keys. Unknown outcomes retain an attempt only while this view remains open. **Go Pro via Stripe** uses configured Checkout in live mode; mock mode is clearly no-payment. Blocked/replay attempts, missing key prefixes and cost allocations are explained rather than fabricated.
+
+### Developer quota overview
+
+Open **Overview → Developer View** for the warm-stone workspace; **Analytics View** switches back. The lazy-loaded view includes linked forty-tick quota cards, a six-month UTC activity calendar, reported-window cumulative trend, key creation, safe report export, and billing navigation/Checkout. Calendar dates without API samples are explicitly “not reported” (seven weekday rows retain weekends). Cost has no invented budget ratio; replay/429 history, Stripe delivery health and runtime TTL are not asserted when unavailable. Key creation refreshes shared workspace reports.
+
+Validation: TypeScript/Vite production build passed; the UTC calendar unit test passed. Two added browser tests could not launch because this sandbox lacks Playwright Chromium; visual, mobile and live-provider acceptance remain pending.
+
+### Metering analytics bento
+
+Open **Overview → Bento Analytics** for `MeteringAnalyticsBento.tsx`. The asymmetric six-card grid uses the requested cobalt stripes, rose quota curve, green/blue dot matrices and frosted blue-to-sand insights surface. Shared tenant reports drive current counters and animations after simulator/report refreshes; **Analytics View** returns to the original overview. Insights switches between idempotency information and configured Pro call headroom, linking to Billing for Stripe Checkout.
+
+The explorer opens `#/ledger?inspect=429` or `?inspect=replayed`. These filters deliberately show no rows with an explanation: rejected/replay attempts are not separate usage records. Ingress/auth counts, idempotency accuracy, collision totals, previous-period comparisons and historical directional costs are not returned by the API; this view does not fabricate the reference's sample figures or treat current prices as historical allocations. The quota curve covers reported current-month days with a derived opening balance, not an invented complete monthly history.
+
+### Frosted workspace overview
+
+Open **Overview → Frosted Workspace** for `FrostedWorkspaceOverview.tsx`; **Analytics View** returns to the default overview. The lazy-loaded glassmorphic layout pairs a translucent dark sidebar (`UME Engine`, linear 6-screen navigation, and bottom **+ Create API Key** modal trigger) with a frosted slate canvas containing search/alerts/profile utilities, **Export Report** / **+ Simulate Call** pills, three KPI summary cards (accrued µ$ cost, metered call capacity, and compact token progress bar), a **Live Metered Requests** table with filter/search/inspection, and four **Quick Actions** cards wired through shared `TenantWorkspaceContext`.
+
+Previous-period cost deltas and per-row historical `Key Prefix` fields are not returned by `/billing/summary` or `/usage/history` and remain honestly marked unavailable (`Δ not reported` / `Not reported`). Filtering to **Replayed** or **429 / 402** surfaces ephemeral attempts observed during the active mounted session and explains when none exist because replays and 402/429 rejections do not create separate `usage_records` rows.
+
+### Tenant profile & API security settings (`#/settings`)
+
+Open **Settings** from the workspace rail, or **Tenant & Security Settings** from any overview profile dialog. `TenantSettingsPage.tsx` provides:
+- **Tenant Profile (`GET /tenants/me`, `PATCH /tenants/me`):** Edit tenant name and billing contact email (with inline `409 email_taken` and `422` feedback), copy the tenant isolation UUID, view UTC quota limits and current billing period bounds, and see transparent Stripe Customer ID status (`Not exposed by API` because `/subscriptions/current` omits `stripe_customer_id`).
+- **API Keys & Security (`GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}`):** Inspect masked prefixes, issue new credentials via the one-time reveal modal, revoke active keys with an explicit warning before revoking the active session key (which causes `401 invalid_api_key`), jump to `/#/playground`, and review the per-key rate limit guardrail. Key creation/last-used timestamps are honestly disclosed as omitted by `GET /api-keys`.
+- **Account & Subscription:** Clear the in-memory session (`Log out` to `#/`) and inspect Decision D-6 Pro cancellation semantics (`customer.subscription.deleted` webhook via Stripe rather than a synthetic browser cancel action).
+
+### Precision token & micro-dollar metering card (`MeterUsageActionCard.tsx`)
+
+Open **API Simulator → Meter Card** (`/#/playground`) for the centered precision parameter card:
+- **Execution Modes:** Segmented toggle between **Single Call** and **Concurrent Burst (5×)** with an inline **Idempotency-Key** (`8–128` chars) settings drawer and **Replay Same Key** action.
+- **Configured Rates & Combined Half-Up Pricing:** Displays configured plan limits and per-million token rates from `TenantWorkspaceContext`. Directional row figures are labeled `Est. share:` whenever single-round half-up arithmetic differs from separate directional rounding (`app/services/pricing.py`), and server response totals remain authoritative.
+- **Quota Saturation & Steppers:** Live gradient bar maps current vs projected token saturation across `Min`–`Max` with `±100` steppers clamped to `0–1,000,000` per field, switching the CTA to **Trigger 429 Quota Limit** when projected usage exceeds remaining allowance.
+
+### Frosted Upgrade Plan & Billing summary (`PlansBillingPage.tsx`, `#/billing`)
+
+Open **Plans & Billing** (`#/billing`) to compare plans and inspect period charges:
+- **Configured Tiers (`GET /plans`):** Renders **Free** and **Pro** side-by-side over an atmospheric frosted backdrop (`Upgrade Plan`), showing live configured prices (`$0.00` vs configured Pro monthly flat fee), monthly call/token quotas, per-1M token rates, active `BadgeCheck` seal, and `×` return link to Overview (`#/dashboard`).
+- **Live Checkout & Mock Preview:** Clicking **Upgrade** executes `POST /subscriptions` (`{ plan: 'pro' }`) and redirects to hosted Stripe Checkout in FastAPI mode, or displays a non-activating preview notice in Mock mode.
+- **Period Invoice Breakdown:** Preserves `Monthly plan price`, `Current period flat fee`, `Metered usage · audit only`, `402 past_due / unpaid` settlement notice, and Stripe webhook cancellation guidance directly below the plan cards.
+
+### Clean 3-Tier Plan Selection Modal (`ThreeTierPlanModal.tsx`)
+
+Open **Plans & Billing → 3-Tier Plan Modal** (`#/billing`) for the 3-column tier tray (`Free plan`, elevated `Pro plan`, and `Dedicated tier` `plans` table spec):
+- **Dynamic Plan & Micro-Dollar Breakdown:** Reads configured monthly rates (`$0/mth`, `$49/mth` / `49,000,000 µ$`) and quotas from `GET /plans`, with inline **`Find out more`** pricing rules (`2,500,000 µ$/1M` in, `10,000,000 µ$/1M` out, half-up rounding), **`Inspect Plan Spec`**, and Decision D-6 downgrade explanation.
+- **2-Step Checkout Flow (`AnimatePresence`):** Clicking **Upgrade to Pro** triggers `POST /subscriptions` and transitions into Step 2 showing either the real returned Stripe Checkout URL (`Open Hosted Stripe Checkout` + `Refresh Subscription Status`) in FastAPI mode or clearly labeled **Mock Preview** webhook controls (`invoice.paid` / `invoice.payment_failed`) in Demo mode without fabricating real Stripe webhooks.
