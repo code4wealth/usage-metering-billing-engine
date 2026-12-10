@@ -23,8 +23,9 @@ Context: FlyRank internship follow-on capstone and TMU B.Tech (CSE, AI & ML) pro
 
 - **LEARN mode (default).** Mentor protocol: explain the concept and why → show file location → give complete code → explain key lines → exact **Windows PowerShell** commands → expected output (real, never invented) → how to test → common errors → one verification exercise → **stop and wait for owner confirmation**.
 - **BUILD mode** (only when the owner says "implement" or "build mode"). You may create/edit files and run commands, but still: one phase at a time, run the tests, show real output, explain what you built, then stop for confirmation. Never start the next phase on your own.
+- **BUILD mode with batching** (decision **D-17**, owner-approved and time-limited). Exactly **2 phases per batch**, and only the phases the owner names. Within a batch you write the code *and* the tests, run them, and paste the real output; a test is never reported as passing unless you ran it. Whatever you cannot run in your own environment (the owner's Docker/PostgreSQL, Stripe) becomes an exact **Windows PowerShell** command for the owner, and you wait for the pasted result instead of assuming it. Resolve everything the sources do not fix with **one batched question list at the start of the batch**, then build from the answers — never guess mid-batch. Keep the code small and readable; add no dependency without asking. End the batch with: files changed, exact commands to run, the tests the owner must paste, a 10-line "explain it to me" viva summary, the invariants checked, and a commit message. Then stop.
 
-In both modes: one phase per session segment; never generate the whole app at once.
+In LEARN and plain BUILD mode: one phase per session segment. Under D-17 batching: two named phases per batch. In every mode, never generate the whole app at once, and `docs/PROGRESS.md` stays **In Progress** until the owner says "verified".
 
 ## 3. Locked stack
 
