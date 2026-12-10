@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ShieldCheck } from 'lucide-react';
+import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { currentSnapshot } from '../api/client';
 import type { ApiMode, Registration, Step, TenantDetails, UsageSnapshot } from '../api/contracts';
+import { probeBackendHealth } from '../api/health';
+import type { BackendHealth } from '../api/health';
 import type { Workspace } from '../api/overview';
 import { LiveTerminalPreview } from './LiveTerminalPreview';
 import { StepKeyRevealCard } from './StepKeyRevealCard';
@@ -23,6 +25,8 @@ export function OnboardingSplitLayout({ mode, onModeChange, readyTenant, onReady
   const [copied, setCopied] = useState(false);
   const [masked, setMasked] = useState(false);
   const [notice, setNotice] = useState('');
+  const [health, setHealth] = useState<BackendHealth | null>(null);
+  const [healthProbeTick, setHealthProbeTick] = useState(0);
   const [requestId] = useState(() => crypto.randomUUID());
   const dismiss = useCallback(() => setNotice(''), []);
   const submission = useRequest();
@@ -37,6 +41,18 @@ export function OnboardingSplitLayout({ mode, onModeChange, readyTenant, onReady
     secret.current = null;
     snapshotRead.current?.abort();
   }, []);
+  useEffect(() => {
+    if (mode !== 'live') {
+      setHealth(null);
+      return;
+    }
+    const controller = new AbortController();
+    setHealth({ status: 'checking', label: 'Checking API & DB…', detail: 'Probing /api/health/ready' });
+    void probeBackendHealth(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setHealth(result);
+    });
+    return () => controller.abort();
+  }, [mode, healthProbeTick]);
   function registered(result: Registration) {
     secret.current = result.api_key;
     setIssuedTo(result.tenant_id);
@@ -83,7 +99,21 @@ export function OnboardingSplitLayout({ mode, onModeChange, readyTenant, onReady
             </AnimatePresence>
           </div>
           <footer className="workspace-footer">
-            <span><ShieldCheck size={15} />SHA-256 key storage</span>
+            <div className="workspace-footer-meta">
+              <span><ShieldCheck size={15} />SHA-256 key storage</span>
+              {mode === 'live' && health && (
+                <button
+                  type="button"
+                  className={`health-pill is-${health.status}`}
+                  title={health.detail}
+                  onClick={() => setHealthProbeTick((n) => n + 1)}
+                >
+                  <i aria-hidden="true" />
+                  <span>{health.label}</span>
+                  {health.status !== 'ready' && <RefreshCw size={11} aria-hidden="true" />}
+                </button>
+              )}
+            </div>
             <ModeSelect mode={mode} disabled={step !== 1 || submission.busy} onChange={(next) => { dismiss(); onModeChange(next); }} />
           </footer>
         </div>

@@ -3,17 +3,51 @@ import type { ApiMode, MeteredCall, Registration, TenantDetails, Usage, UsageSna
 import { mockAccount, registerMock, simulateMock } from './mock';
 
 const apiBase = '/api';
+const REQUEST_TIMEOUT_MS = 15_000;
 export const simulateUrl = `${window.location.origin}${apiBase}/v1/usage/simulate`;
 
-export async function request<T>(path: string, signal: AbortSignal, options: RequestInit = {}, expected = 200): Promise<T> {
-  const response = await fetch(`${apiBase}${path}`, {
-    ...options, signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
-  });
-  const data = await response.json().catch(() => null);
-  if (response.status !== expected || data == null) {
-    throw new ApiError(response.status, data?.error?.code ?? 'unexpected_response', response.headers.get('Retry-After'));
+export function withTimeout(signal: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal.reason);
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+    return { signal: controller.signal, cleanup: () => {} };
   }
-  return data as T;
+  signal.addEventListener('abort', onAbort, { once: true });
+  const timer = globalThis.setTimeout(() => {
+    controller.abort(new DOMException('Request timed out', 'TimeoutError'));
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      globalThis.clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+export async function request<T>(path: string, signal: AbortSignal, options: RequestInit = {}, expected = 200): Promise<T> {
+  const timed = withTimeout(signal);
+  try {
+    const response = await fetch(`${apiBase}${path}`, {
+      ...options, signal: timed.signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
+    });
+    const data = await response.json().catch(() => null);
+    if (response.status !== expected || data == null) {
+      const fallbackCode = response.status === 502 || response.status === 503 || response.status === 504
+        ? 'unavailable'
+        : 'unexpected_response';
+      throw new ApiError(response.status, data?.error?.code ?? fallbackCode, response.headers.get('Retry-After'));
+    }
+    return data as T;
+  } catch (error) {
+    if (timed.signal.aborted && !signal.aborted && timed.signal.reason instanceof DOMException) {
+      throw timed.signal.reason;
+    }
+    throw error;
+  } finally {
+    timed.cleanup();
+  }
 }
 
 export async function register(mode: ApiMode, details: TenantDetails, signal: AbortSignal): Promise<Registration> {
@@ -67,12 +101,27 @@ export async function simulate(mode: ApiMode, key: string, idempotencyKey: strin
 
 /** Preserve the provider's replay header; never infer a replay from a 200 body. */
 export async function executeMetered(key: string, attempt: string, tokens: { input_tokens: number; output_tokens: number }, signal: AbortSignal): Promise<{ call: MeteredCall; replayed: boolean }> {
-  const response = await fetch(`${apiBase}/v1/usage/simulate`, {
-    method: 'POST', signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
-    headers: { 'X-API-Key': key, 'Idempotency-Key': attempt, 'Content-Type': 'application/json' },
-    body: JSON.stringify(tokens),
-  });
-  const data = await response.json().catch(() => null);
-  if (response.status !== 200 || !data) throw new ApiError(response.status, data?.error?.code ?? 'unexpected_response', response.headers.get('Retry-After'));
-  return { call: data as MeteredCall, replayed: response.headers.get('Idempotency-Replayed') === 'true' };
+  const timed = withTimeout(signal);
+  try {
+    const response = await fetch(`${apiBase}/v1/usage/simulate`, {
+      method: 'POST', signal: timed.signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
+      headers: { 'X-API-Key': key, 'Idempotency-Key': attempt, 'Content-Type': 'application/json' },
+      body: JSON.stringify(tokens),
+    });
+    const data = await response.json().catch(() => null);
+    if (response.status !== 200 || !data) {
+      const fallbackCode = response.status === 502 || response.status === 503 || response.status === 504
+        ? 'unavailable'
+        : 'unexpected_response';
+      throw new ApiError(response.status, data?.error?.code ?? fallbackCode, response.headers.get('Retry-After'));
+    }
+    return { call: data as MeteredCall, replayed: response.headers.get('Idempotency-Replayed') === 'true' };
+  } catch (error) {
+    if (timed.signal.aborted && !signal.aborted && timed.signal.reason instanceof DOMException) {
+      throw timed.signal.reason;
+    }
+    throw error;
+  } finally {
+    timed.cleanup();
+  }
 }

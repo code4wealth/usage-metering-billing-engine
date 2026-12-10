@@ -71,9 +71,18 @@ code, pre, .font-mono, .eyebrow, .step-number, .console-section, .live-badge, .c
 }
 .btn:not(:disabled):active { transform: translateY(1px) scale(.994); }
 .btn:disabled { cursor: not-allowed; }
-.workspace-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding-top: 13px; border-top: 1px solid #e4e9e6; }
-.workspace-footer > span { gap: 7px; font-size: 11px; color: #5d6c65; }
-.workspace-footer > span svg { color: #5b7c6c; }
+.workspace-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; padding-top: 13px; border-top: 1px solid #e4e9e6; }
+.workspace-footer-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.workspace-footer-meta > span { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: #5d6c65; }
+.workspace-footer-meta > span svg { color: #5b7c6c; }
+.health-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 99px; border: 1px solid #d5e0da; background: #f6faf8; color: #365748; font: 10px var(--font-mono); cursor: pointer; }
+.health-pill i { width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
+.health-pill.is-ready { border-color: #bfe4ce; background: #ecf8f0; color: #176346; }
+.health-pill.is-ready i { background: #10b981; box-shadow: 0 0 6px #10b98166; }
+.health-pill.is-db_unavailable { border-color: #eed09d; background: #fff8ea; color: #7a4c0b; }
+.health-pill.is-db_unavailable i { background: #f59e0b; }
+.health-pill.is-offline { border-color: #ecc5cd; background: #fff3f5; color: #903042; }
+.health-pill.is-offline i { background: #f43f5e; }
 .mode-select { position: relative; gap: 4px; min-height: 30px; padding: 0 8px; border: 1px solid #d8e2dd; border-radius: 6px; background: #f7f9f8; color: #43584c; }
 .mode-select select { appearance: none; min-width: 91px; min-height: 28px; padding: 0 17px 0 26px; margin: 0 -8px; font: 10px var(--font-mono); color: inherit; }
 .mode-select > svg { position: absolute; pointer-events: none; }

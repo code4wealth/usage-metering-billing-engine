@@ -17,7 +17,7 @@ function subscribe(listener: () => void) {
 }
 function App() {
   const route = useSyncExternalStore(subscribe, () => window.location.hash);
-  const [mode, setMode] = useState<ApiMode>(import.meta.env.VITE_API_MODE === 'live' ? 'live' : 'mock');
+  const [mode, setMode] = useState<ApiMode>(import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'live');
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [snapshot, setSnapshot] = useState(openingSnapshot);
   const page = route.slice(2).split('?')[0] as WorkspacePage;

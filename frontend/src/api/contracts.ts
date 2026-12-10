@@ -36,6 +36,12 @@ export class ApiError extends Error {
 }
 
 export function errorMessage(error: unknown) {
+  if (error instanceof DOMException && error.name === 'TimeoutError') {
+    return 'Request timed out. Verify FastAPI and PostgreSQL are running and retry.';
+  }
+  if (error instanceof TypeError) {
+    return 'Cannot reach the API backend. Ensure FastAPI is running on port 8000 (or Docker Compose is up) and try again.';
+  }
   if (error instanceof ApiError) {
     if (error.status === 401) return 'That API key was not accepted. Check your saved key.';
     if (error.code === 'rate_limited') {
@@ -44,10 +50,18 @@ export function errorMessage(error: unknown) {
         : 'Too many requests. Please wait a minute and try again.';
     }
     if (error.code === 'wrong_workspace') return 'Use a saved key from the workspace you just created.';
+    if (error.code === 'email_taken') return 'That work email is already registered to another tenant.';
+    if (error.code === 'validation_error') return 'Submitted fields or query parameters failed validation.';
+    if (error.code === 'idempotency_key_reuse') return 'This Idempotency-Key was already used with a different token payload.';
     if (error.code === 'already_subscribed') return 'This workspace already has a Pro subscription.';
+    if (error.code === 'not_found') return 'The requested resource was not found in this workspace.';
     if (error.code === 'quota_tokens_exceeded') return 'This request would exceed your monthly token allowance.';
     if (error.code === 'quota_calls_exceeded') return 'This workspace has reached its monthly API call limit.';
     if (error.status === 402) return 'Resolve the subscription payment before metering another call.';
+    if (error.status === 502 || error.status === 503 || error.status === 504 || error.code === 'unavailable') {
+      return 'Backend API or PostgreSQL is temporarily unavailable. Wait a moment and retry.';
+    }
+    if (error.status >= 500) return 'Server encountered an internal error. Check API logs for details.';
   }
   return 'Could not complete the request. Check the API connection and try again.';
 }

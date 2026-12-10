@@ -21,7 +21,21 @@ def main() -> None:
     settings = Settings()
     command.upgrade(Config("alembic.ini", attributes={"database_url": settings.database_url}), "head")
     run_async(seed(settings, preserve_existing=True))
-    os.execl(sys.executable, sys.executable, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000")
+    forwarded_allow_ips = os.environ.get("FORWARDED_ALLOW_IPS", "*")
+    os.execl(
+        sys.executable,
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+        "--forwarded-allow-ips",
+        forwarded_allow_ips,
+    )
 
 
 if __name__ == "__main__":

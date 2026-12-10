@@ -1,6 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { DashboardConnection, DashboardReport } from '../api/overview';
 
+export interface LiveSyncState {
+  enabled: boolean;
+  lastSyncedAt: string | null;
+  rateLimited: boolean;
+  toggle: () => void;
+}
+
 export interface TenantWorkspaceState {
   connection: DashboardConnection;
   report: DashboardReport;
@@ -8,6 +15,7 @@ export interface TenantWorkspaceState {
   previewQuota?: () => void;
   writesPaused: boolean;
   onError: (error: unknown) => void;
+  liveSync?: LiveSyncState;
 }
 // The existing DashboardWorkspace owns the session across workspace routes.
 // This context shares its reports/operations, never a plaintext credential.

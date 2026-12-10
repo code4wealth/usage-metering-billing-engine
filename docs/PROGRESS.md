@@ -259,3 +259,11 @@ Verification: `npm run build` passed, including TypeScript and split production 
 - Fixed desktop CSS Grid column squeeze where hiding `.dashboard-rail` via `:has(...)` left `.dashboard-shell` in `grid-template-columns: 15rem minmax(0, 1fr)` (forcing `.dashboard-main` into a 240px column on `#/ledger`, `#/dashboard`, `#/playground`, and `#/settings`).
 - Updated `frontend/src/dashboard.css` (plus each custom shell stylesheet) to switch `.dashboard-shell` to `display: block` and `.dashboard-main { width: 100%; min-width: 0; }` whenever a custom full-screen view is mounted.
 - Added `#/settings` links to `TelemetryAuditLogView.tsx` and `MeteringCommandLauncher.tsx` rails while preserving existing 6-link test counts in `Operations` and `Pipeline` specs.
+
+## Full-stack production deployment, live default & real-time sync — In Progress
+
+- Added containerized frontend production server (`frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`) serving static SPA assets and reverse-proxying `/api/` to `api:8000`.
+- Updated `docker-compose.yml`, `.env.example`, and `scripts/start_api.py` (`--proxy-headers`, `web` service on `:3000`, `restart: unless-stopped`, Checkout billing return defaults) while keeping all PostgreSQL email-privacy logging flags (`test_compose_postgres_omits_email_values_from_constraint_logs`) intact.
+- Switched frontend default API mode in `frontend/src/main.tsx` to `live` unless `VITE_API_MODE === 'mock'` (preserving Playwright's `VITE_API_MODE=mock` config while giving real users live FastAPI + PostgreSQL out of the box).
+- Added `/api/health/ready` status indicator (`frontend/src/api/health.ts`) on onboarding & connect screens, 15s request timeouts + enriched HTTP/network error messages (`client.ts`, `contracts.ts`), Stripe Checkout return banner handling (`checkout=success|cancel`), and live 10s + tab-focus real-time report auto-sync with `429` backoff and `401` disconnect safety (`DashboardWorkspace.tsx`, `TenantWorkspaceContext.tsx`).
+- Added unit tests in `frontend/tests/production-readiness.spec.ts`. Note: Docker Compose build/runtime and Python pytest require local Windows Docker/PostgreSQL/venv and remain owner-verified outside this Node-only sandbox.

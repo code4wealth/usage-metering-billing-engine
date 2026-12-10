@@ -1,4 +1,4 @@
-import { checkout, request, simulate, executeMetered } from './client';
+import { checkout, request, simulate, executeMetered, withTimeout } from './client';
 import { ApiError } from './contracts';
 import type { ApiMode } from './contracts';
 import { mockConnection } from './dashboardMock';
@@ -44,12 +44,17 @@ export async function connectWorkspace(mode: ApiMode, key: string, expected: Wor
     execute: (attempt, tokens, signal) => executeMetered(key, attempt, tokens, signal),
     createKey: (label, signal) => request<PublicKey & { api_key: string }>('/api-keys', signal, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ label }) }, 201),
     async revokeKey(keyId, signal) {
-      const response = await fetch(`/api/api-keys/${encodeURIComponent(keyId)}`, {
-        method: 'DELETE', signal, cache: 'no-store', credentials: 'omit', redirect: 'error', headers,
-      });
-      if (response.status === 204) return;
-      const data = await response.json().catch(() => null);
-      throw new ApiError(response.status, data?.error?.code ?? 'unexpected_response', response.headers.get('Retry-After'));
+      const timed = withTimeout(signal);
+      try {
+        const response = await fetch(`/api/api-keys/${encodeURIComponent(keyId)}`, {
+          method: 'DELETE', signal: timed.signal, cache: 'no-store', credentials: 'omit', redirect: 'error', headers,
+        });
+        if (response.status === 204) return;
+        const data = await response.json().catch(() => null);
+        throw new ApiError(response.status, data?.error?.code ?? 'unexpected_response', response.headers.get('Retry-After'));
+      } finally {
+        timed.cleanup();
+      }
     },
     async updateProfile(patch, signal) {
       const updated = await request<{ tenant_id: string; name: string; email: string; created_at?: string }>('/tenants/me', signal, {

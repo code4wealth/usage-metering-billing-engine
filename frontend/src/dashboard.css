@@ -124,6 +124,13 @@
 .ledger-empty { padding: 26px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .report-tools { flex-wrap: wrap; justify-content: flex-start; gap: 18px; margin-top: 13px; }
 .report-tools button { gap: 5px; min-height: 30px; color: #53645a; font-size: 11px; }
+.live-sync-toggle.is-live { color: #176346; }
+.live-sync-toggle.is-throttled { color: #8b5406; }
+.dashboard-shell:has(.frosted-workspace, .command-hub, .pipeline-studio, .ops-workspace) .report-tools .live-sync-toggle.is-live { color: #6ee7b7; }
+.dashboard-shell:has(.frosted-workspace, .command-hub, .pipeline-studio, .ops-workspace) .report-tools .live-sync-toggle.is-throttled { color: #fcd34d; }
+.connect-health-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 14px; }
+.connect-health-hint { font-size: 12px; color: #64748b; line-height: 1.5; }
+.connect-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .preview-switch { position: fixed; z-index: 3; bottom: max(13px,env(safe-area-inset-bottom)); right: 18px; gap: 6px; padding: 0 9px; border: 1px solid #cbd9cf; border-radius: 24px; background: #fbfdfb; box-shadow: 0 3px 16px #203d2e19; color: #425a4a; font: 10px var(--font-mono); }
 .preview-switch select { appearance: none; position: relative; z-index: 1; min-height: 32px; margin-right: -22px; padding: 0 23px 0 0; color: #163d2a; font-weight: 620; }
 .preview-switch select:focus-visible { border-radius: 4px; }

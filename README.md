@@ -22,9 +22,9 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local URL Vite prints (normally `http://127.0.0.1:5173`). **Mock API** is selected by default: accounts last until a reload, and no request is sent to FastAPI or Stripe. Use `taken@example.com` to preview the duplicate-email message or `limited@example.com` for the rate-limit toast. In mock mode the terminal snippets illustrate the FastAPI contract; the playground runs the example against the in-browser mock.
+Open the local URL Vite prints (normally `http://127.0.0.1:5173`). **FastAPI (live)** mode is selected by default so real users connect straight to PostgreSQL + FastAPI (`/api/...`); you can still choose **Mock API** in the footer selector (or set `VITE_API_MODE=mock`) to preview isolated offline fixtures (`Acme Labs`, `taken@example.com`, `limited@example.com`) without touching a backend.
 
-For **FastAPI** mode, first [start the isolated backend](#run-a-fresh-local-instance-powershell). In the frontend terminal set `$env:UME_API_TARGET='http://127.0.0.1:18000'` before starting Vite, then select **FastAPI** beneath the form. Vite proxies `/api/` to that backend (default `http://127.0.0.1:8000`); a production host serving `frontend/dist` needs the same prefix rewrite. Set `VITE_API_MODE=live` to change the initial selection. Keep Stripe and database secrets on the backend.
+For local Vite dev against an isolated Compose backend, set `$env:UME_API_TARGET='http://127.0.0.1:18000'` before starting Vite (default proxy target is `http://127.0.0.1:8000`). A live `/api/health/ready` pill on onboarding and connect screens reports real backend & PostgreSQL readiness. Once authenticated in FastAPI mode, the workspace auto-syncs every **10 seconds** while visible and refreshes immediately when returning from another tab (e.g., Stripe Checkout). Keep Stripe and database secrets on the backend.
 
 Save the root key at Step 2. Continue dispatches a final quota and cost read and immediately clears the key from both panes. The meters start at zero and reflect any call you already made with the snippet. The workspace (`#/dashboard` or `#/playground`) and onboarding Checkout ask for your saved key. The curl snippet is for a POSIX shell; Python uses `requests`. Both use the same idempotency key for a retry.
 
@@ -41,6 +41,24 @@ The segmented meters use the actual monthly counters. The cost card adds the sta
 Only active public prefixes from `GET /api-keys` are displayed on Overview. Onboarding identifies its root prefix. When connecting directly to an existing multi-key account, the API does not identify the original key; the strip labels the authenticated prefix **Connected API key** instead.
 
 For the visual checks, run `npx skills@1.10.1 install --frozen-lockfile` from the repository root to restore the pinned [Taste skill](https://github.com/Leonxlnx/taste-skill). The app builds and runs independently of that tool.
+
+## Full-stack production deployment (Docker Compose: Web + API + PostgreSQL)
+
+`docker-compose.yml` builds and starts the complete three-service stack: **`db`** (PostgreSQL 16), **`api`** (FastAPI + Alembic migrations + UTC APScheduler behind `--proxy-headers`), and **`web`** (`frontend/Dockerfile` multi-stage Node build served by Nginx with `/api/` reverse-proxy to `api:8000`).
+
+1. Copy `.env.example` to `.env` and fill in your local PostgreSQL password plus your Stripe **test-mode** values (`sk_test_…`, `whsec_…`, `price_…`):
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   Set `STRIPE_CHECKOUT_SUCCESS_URL=http://localhost:3000/#/billing?checkout=success` and `STRIPE_CHECKOUT_CANCEL_URL=http://localhost:3000/#/billing?checkout=cancel` (already the Compose default) so Stripe Checkout returns directly into the Billing screen.
+2. Build and start all three services:
+   ```powershell
+   docker compose up --build -d --wait
+   ```
+3. Open `http://localhost:3000/` (Web UI), `http://localhost:8000/docs` (FastAPI Swagger), and forward live Stripe test events in another terminal:
+   ```powershell
+   stripe listen --events checkout.session.completed,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted --forward-to http://localhost:8000/webhooks/stripe
+   ```
 
 ## Run a fresh local instance (PowerShell)
 
@@ -59,8 +77,9 @@ METERING_DB_CONTAINER=ume-review-db
 POSTGRES_DB=metering_review
 POSTGRES_PORT=55432
 API_PORT=18000
-STRIPE_CHECKOUT_SUCCESS_URL=http://localhost:18000/docs
-STRIPE_CHECKOUT_CANCEL_URL=http://localhost:18000/docs
+WEB_PORT=13000
+STRIPE_CHECKOUT_SUCCESS_URL=http://localhost:13000/#/billing?checkout=success
+STRIPE_CHECKOUT_CANCEL_URL=http://localhost:13000/#/billing?checkout=cancel
 ```
 
 The example Stripe values are enough for metering locally. **For the Stripe purchase check, set `STRIPE_PRO_PRICE_ID` to your own test price before the first startup** so the review database is seeded with the right price ID. The test key and listener secret can be set later. The API container constructs its database URL using the `db` service name and `POSTGRES_*`; it does not use the host `DATABASE_URL`.
