@@ -17,7 +17,7 @@ Base URL (local): `http://localhost:8000`. JSON only. Auth header: `X-API-Key`. 
 | 8 | GET /api-keys | Key | List keys (prefix, label, status only) | 200 | 401 |
 | 9 | DELETE /api-keys/{id} | Key | Revoke key | 204 | 401, 404 |
 | 10 | GET /plans | None | List plans and limits | 200 | n/a |
-| 11 | POST /subscriptions | Key | Start Stripe Checkout for Pro; returns checkout URL | 201 | 401, 409 already Pro, 422 |
+| 11 | POST /subscriptions | Key | Start Stripe Checkout for Pro; returns checkout URL | 201 | 401, 409 `already_subscribed`, 422 |
 | 12 | GET /subscriptions/current | Key | Plan, status, period | 200 | 401 |
 | 13 | POST /v1/usage/simulate | Key + `Idempotency-Key` | One billable call | 200 | 401, 402, 422, 429 |
 | 14 | GET /usage | Key | Current-period used vs limit | 200 | 401 |
