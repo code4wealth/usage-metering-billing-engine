@@ -1,8 +1,7 @@
 """api_keys - credentials. Only a SHA-256 hash and a unique prefix are stored.
 
 Source: docs/DATABASE.md "api_keys", docs/ENGINEERING_SPEC.md section 3,
-invariant I2 (plaintext shown once, never stored, never logged). The hashing
-and comparison helpers arrive in Phase 5 (app/core/security.py).
+invariant I2 (plaintext shown once, never stored, never logged).
 """
 
 from __future__ import annotations

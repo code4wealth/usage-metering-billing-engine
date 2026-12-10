@@ -12,7 +12,7 @@ changed .env can be applied without hand-editing rows.
 
 Runs on Windows too (decision D-18): the async part goes through
 app.db.event_loop.run_async, and the project root is put on sys.path because
-`python scripts\seed_plans.py` puts *scripts/* there instead - which made
+`python scripts/seed_plans.py` puts *scripts/* there instead - which made
 `import app` fail with ModuleNotFoundError (owner-pasted real output).
 """
 
@@ -25,6 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from sqlalchemy import select  # noqa: E402
 from sqlalchemy.dialects.postgresql import insert as pg_insert  # noqa: E402
 
 from app.core.config import Settings  # noqa: E402
@@ -78,20 +79,28 @@ def _rows(settings: Settings) -> list[dict[str, object]]:
     ]
 
 
-async def seed(settings: Settings) -> list[dict[str, object]]:
+async def seed(settings: Settings, *, preserve_existing: bool = False) -> list[dict[str, object]]:
     engine = build_engine(settings)
     factory = build_session_factory(engine)
+    rows = _rows(settings)
     try:
-        async with factory() as session:
-            async with session.begin():
-                for row in _rows(settings):
-                    statement = pg_insert(Plan).values(**row)
+        async with factory.begin() as session:
+            for row in rows:
+                statement = pg_insert(Plan).values(**row)
+                if preserve_existing:
+                    stored = await session.scalar(select(Plan).where(Plan.code == row["code"]))
+                    if stored is None:
+                        await session.execute(statement.on_conflict_do_nothing(index_elements=["code"]))
+                        stored = await session.scalar(select(Plan).where(Plan.code == row["code"]))
+                    if any(getattr(stored, key) != row[key] for key in UPSERT_COLUMNS):
+                        raise ValueError("Stored plan differs from configuration; use a matching or fresh database")
+                else:
                     statement = statement.on_conflict_do_update(
                         index_elements=["code"],
                         set_={key: statement.excluded[key] for key in UPSERT_COLUMNS},
                     )
                     await session.execute(statement)
-        return _rows(settings)
+        return rows
     finally:
         await engine.dispose()
 

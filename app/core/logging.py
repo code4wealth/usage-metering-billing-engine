@@ -44,6 +44,16 @@ class JsonLineFormatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
+def _safe_access_record(record: logging.LogRecord) -> bool:
+    # Uvicorn includes the peer and the raw path/query. Neither is safe to log.
+    if isinstance(record.args, tuple) and len(record.args) == 5:
+        _, method, _, _, status = record.args
+        record.method = method if method in {"GET", "POST", "PATCH", "DELETE", "PUT", "HEAD", "OPTIONS"} else "other"
+        record.status = status
+    record.msg, record.args = "HTTP response", ()
+    return True
+
+
 def configure_logging(level: str = "INFO") -> None:
     """Idempotent root-logger setup used by the app lifespan and by tests.
 
@@ -65,6 +75,11 @@ def configure_logging(level: str = "INFO") -> None:
     handler.setFormatter(JsonLineFormatter())
     root.handlers[:] = [*others, handler]
     root.setLevel(level.upper())
+    # SDK debug messages include entire Checkout responses; SQL result rows
+    # can contain account details even when bind parameters are hidden.
+    logging.getLogger("stripe").setLevel(logging.WARNING)
+    logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+    logging.getLogger("uvicorn.access").addFilter(_safe_access_record)
 
     # Uvicorn installs its own handlers (stderr, plain text) on the `uvicorn`
     # logger with propagate=False. Clearing only `uvicorn.access` is not enough:

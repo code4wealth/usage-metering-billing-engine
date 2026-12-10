@@ -14,7 +14,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, HttpUrl, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ASYNC_DRIVER_PREFIX = "postgresql+psycopg://"
@@ -32,6 +32,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,
+        hide_input_in_errors=True,
     )
 
     app_env: Literal["development", "test", "production"] = "development"
@@ -47,10 +48,19 @@ class Settings(BaseSettings):
     stripe_secret_key: str
     stripe_webhook_secret: str
     stripe_pro_price_id: str
+    stripe_checkout_success_url: HttpUrl = HttpUrl("http://localhost:8000/docs")
+    stripe_checkout_cancel_url: HttpUrl = HttpUrl("http://localhost:8000/docs")
 
     rate_limit_per_minute: int = Field(gt=0)
-    # ASSUMPTION (spec section 2 gives "default 24" for this one variable only).
-    idepotency_ttl_hours: int = Field(default=24, gt=0)
+    idempotency_ttl_hours: int = Field(
+        default=24, gt=0,
+        validation_alias=AliasChoices("idempotency_ttl_hours", "idepotency_ttl_hours"),
+    )
+
+    @property
+    def idepotency_ttl_hours(self) -> int:
+        """Compatibility with callers using the original misspelling."""
+        return self.idempotency_ttl_hours
 
     def __repr_args__(self):
         """pydantic builds both repr() and str() from this, so masking it here

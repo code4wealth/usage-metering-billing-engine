@@ -1,4 +1,4 @@
-# End-to-End Workflows (Planned)
+# End-to-End Workflows
 
 Each workflow lists trigger, steps, DB effects, and outcomes. Diagrams: `docs/diagrams/`. Contracts: `docs/ENGINEERING_SPEC.md`.
 
@@ -11,7 +11,7 @@ Failure: any error rolls back all three inserts.
 
 ## W2. Authenticated metered request
 Trigger: `POST /v1/usage/simulate` with `X-API-Key`, `Idempotency-Key`.
-Steps and outcomes: see `diagrams/04_request_lifecycle.png`. Summary: authenticate (401) → billing gate (402) → validate (422) → fetch limits → BEGIN → idempotency claim (replay or 422) → ensure counter row → atomic UPDATE (0 rows → rollback + 429) → price → insert ledger row → complete idempotency → COMMIT → 200.
+Authenticate (401), check billing (402) and validate token counts and idempotency header (422). In one transaction: take a shared tenant lock, recheck billing and limits, claim or replay the key, ensure the counter exists, and reserve both quotas with the conditional UPDATE. A rejection rolls back and returns 429. On success, price the request, append the ledger row, update any existing monthly statement's usage subtotal, and save the replay response before commit. See `diagrams/04_request_lifecycle.png`.
 
 ## W3. Quota exhaustion and reset
 - Free tenant at 1,000 calls: next call gets 429 `quota_calls_exceeded` with `Retry-After` = seconds to next UTC month.
@@ -29,16 +29,16 @@ Steps and outcomes: see `diagrams/04_request_lifecycle.png`. Summary: authentica
 Trigger: `POST /subscriptions` (authenticated). Server creates a Stripe Checkout Session in test mode using `STRIPE_PRO_PRICE_ID` and returns its URL. Nothing changes locally until Stripe confirms. After payment Stripe sends `checkout.session.completed` / `invoice.paid`; the webhook handler moves the tenant to Pro/active. See `diagrams/09_onboarding_upgrade.png`.
 
 ## W6. Payment failure and recovery
-`invoice.payment_failed` → `past_due` (402 on `/v1/*`). If Stripe later marks the subscription `unpaid`, 402 `billing_unpaid`. `invoice.paid` → back to `active`. `/usage`, `/billing/*`, `/subscriptions/current` remain readable throughout so the customer can see why they are blocked.
+The failed invoice becomes `past_due`; the authoritative subscription determines the gate. A `past_due` or `unpaid` subscription gets the corresponding 402 on `/v1/*`. On recovery the receipt becomes `paid` and a live `active` subscription can meter again. A late failure never reverses a settled receipt. `/usage`, `/billing/*` and `/subscriptions/current` remain readable throughout.
 
 ## W7. Cancellation
 `customer.subscription.deleted` → mark the Pro row `canceled` and activate a Free subscription in the same transaction (D-6). Quota limits revert to Free from the next request.
 
 ## W8. Month-end close
-Scheduler runs on day 1 at 00:00:05 UTC for the previous month: aggregate succeeded ledger rows per tenant, compute `base_fee` from the plan config, insert the invoice with `ON CONFLICT (tenant_id, period_start) DO NOTHING`. Stripe webhooks later update invoice/payment status. See `diagrams/07_billing_month_end.png`.
+On day 1 at 00:00:05 UTC, close the previous month for each tenant with an overlapping entitlement. Sum succeeded ledger costs; assess one flat fee if Pro overlapped the month. A statement may already exist from a webhook. Repeats reconcile usage without duplicating or repricing an assessed Pro fee. If a tenant cancels, rejoins and pays twice in the month, both actual provider receipts and payments remain visible beneath the single statement.
 
 ## W9. Webhook processing
-Raw bytes → signature check (400 on failure) → insert `webhook_events` (duplicate = 200 no-op) → state-based handler → 200; handler error → rollback, `failed`, 500 so Stripe retries. See `diagrams/08_webhook_flow.png`.
+Raw bytes → signature check (400 on failure) → persist `webhook_events` → reconcile provider state → apply business writes and mark processed in one transaction. A duplicate finished event returns 200. A failed event returns 500 and is eligible for redelivery. The SDK never holds a database lock during network I/O. See `diagrams/08_webhook_flow.png`.
 
 ## W10. Multi-tenant independence
 Every request derives `tenant_id` from the verified key. Counters, ledger, idempotency keys (scoped by tenant), invoices and reports are all filtered by that `tenant_id`. Two tenants can reuse the same Idempotency-Key string without interaction; requesting another tenant's resource ID returns 404.

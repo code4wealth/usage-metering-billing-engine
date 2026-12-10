@@ -1,4 +1,4 @@
-# Architecture (Planned; nothing implemented yet)
+# Architecture
 
 Style: **modular monolith**. One deployable FastAPI app, one PostgreSQL database. No microservices: there is no scaling or team-boundary reason for them. Diagram sources are Graphviz files in `docs/diagrams/src/`; rendered PNGs are in `docs/diagrams/`. Regenerate with `dot -Tpng -Gdpi=130 src/NAME.dot -o NAME.png`.
 
@@ -32,7 +32,7 @@ Seven processes and seven data stores. Processes 1–5 are the metered request p
 ## 4. Request lifecycle (`POST /v1/usage/simulate`)
 ![Request lifecycle](diagrams/04_request_lifecycle.png)
 Key points:
-- 401 and 402 are decided **before** any write transaction.
+- API-key and billing checks precede the metering transaction. Inside it, the shared tenant lock prevents subscription or statement writers from racing the final plan check; simultaneous metering requests still contend on the counter row.
 - Plan limits are read first as plain numbers and passed into the single-table UPDATE (no join inside the locked statement).
 - Idempotency insert, counter update, ledger insert and idempotency completion are **one transaction**. If quota fails, everything rolls back, including the idempotency row.
 - Behavior of concurrent duplicates (decision P-7): the second request waits on the unique-index lock, then replays the stored response or becomes the owner if the first rolled back. v1 does not return 409 `idempotency_in_progress`.
@@ -49,9 +49,11 @@ Key points:
 
 ## 8. Stripe webhook flow
 ![Webhook flow](diagrams/08_webhook_flow.png)
+The signed inbox entry commits first. The live Stripe read runs outside a transaction. The apply transaction locks the event and tenant, checks whether another worker changed the subscription during that read, and refetches if necessary. Cancellation is terminal for that provider subscription; later receipts can still attach to its historical month.
 
 ## 9. Month-end billing workflow
 ![Billing month end](diagrams/07_billing_month_end.png)
+Entitlement overlap selects one monthly fee. Each distinct provider invoice and its actual payment allocations remain independently identifiable under the statement; a receipt may arrive before the calendar close. The close uses the ledger sum and preserves historical amounts.
 
 ## 10. Database ER diagram
 ![ER diagram](diagrams/11_er_diagram.png)

@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator
-from typing import Any
 
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -23,12 +23,8 @@ def build_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessio
     return async_sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
 
 
-async def get_session(request: Any) -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency. The factory lives on app.state (set in the lifespan).
-
-    Typed loosely on purpose: the real signature is bound with
-    `functools.partial` in app.main so the dependency carries no global state.
-    """
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """FastAPI shares this dependency's session within one request."""
     factory = request.app.state.session_factory
     async with factory() as session:
         yield session

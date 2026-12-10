@@ -8,9 +8,9 @@ digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nod
  d2 [label="Status active?", shape=diamond, fillcolor="#FFF1CC"];
  e402 [label="402 billing_past_due /\nbilling_unpaid", fillcolor="#F8D7CF"];
  val [label="Validate body + header\n(422 on failure)"];
- lim [label="Fetch plan limits\n(scalars; NO join inside the locked UPDATE)"];
- begin [label="BEGIN transaction"];
- idem [label="INSERT idempotency_records (in_progress)\nON CONFLICT (tenant_id, idem_key) DO NOTHING"];
+ lim [label="Recheck billing and read plan limits\n(scalars; no join in the quota UPDATE)"];
+ begin [label="BEGIN transaction\nTake shared tenant lock"];
+ idem [label="Remove expired claim, then INSERT in_progress\nON CONFLICT (tenant_id, idem_key) DO NOTHING"];
  d3 [label="Row inserted?", shape=diamond, fillcolor="#FFF1CC"];
  rep [label="Existing row (committed by earlier request):\nsame hash -> replay stored response\n(Idempotency-Replayed: true)\ndifferent hash -> 422 idempotency_key_reuse", fillcolor="#F8D7CF"];
  init [label="INSERT usage_counters (tenant, period)\nON CONFLICT DO NOTHING"];
@@ -18,10 +18,10 @@ digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nod
  d4 [label="1 row returned?", shape=diamond, fillcolor="#FFF1CC"];
  e429 [label="ROLLBACK -> 429 quota_*_exceeded\n+ Retry-After", fillcolor="#F8D7CF"];
  price [label="Price tokens (integer µ$, half-up once)"];
- rec [label="INSERT usage_records (append-only)"];
+ rec [label="INSERT usage_records (append-only)\nAdd cost to an existing non-legacy statement"];
  done [label="UPDATE idempotency_records -> completed\n(store response snapshot)\nCOMMIT"];
  ok [label="200 + usage summary", fillcolor="#DDEFD9"];
  start -> auth -> d1; d1 -> e401 [label="no"]; d1 -> gate [label="yes"]; gate -> d2; d2 -> e402 [label="no"]; d2 -> val [label="yes"];
- val -> lim -> begin -> idem -> d3; d3 -> rep [label="no (conflict)"]; d3 -> init [label="yes"]; init -> upd -> d4;
+ val -> begin -> lim -> idem -> d3; lim -> e402 [label="now restricted: roll back"]; d3 -> rep [label="no (conflict)"]; d3 -> init [label="yes"]; init -> upd -> d4;
  d4 -> e429 [label="no"]; d4 -> price [label="yes"]; price -> rec -> done -> ok;
 }

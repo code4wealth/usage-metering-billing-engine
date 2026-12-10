@@ -91,6 +91,17 @@ def test_the_request_id_contextvar_reaches_the_line(capsys) -> None:
     assert entry["level"] == "WARNING"
 
 
+def test_access_and_provider_logs_hide_raw_targets_and_bodies(capsys) -> None:
+    configure_logging("DEBUG")
+    logging.getLogger("stripe").debug("body=private@example.test")
+    logging.getLogger("uvicorn.access").info('%s - "%s %s HTTP/%s" %d', "192.0.2.1", "GET",
+                                            "/absent/private@example.test?q=private", "1.1", 404)
+    output = capsys.readouterr().out.strip()
+    assert "private" not in output and "192.0.2.1" not in output
+    entry = json.loads(output)
+    assert (entry["method"], entry["status"]) == ("GET", 404)
+
+
 def test_extra_fields_are_added_and_the_exception_type_is_named(capsys) -> None:
     """What `ping()` relies on: extra={"error": type(exc).__name__} (D-18, I11)."""
     configure_logging("INFO")

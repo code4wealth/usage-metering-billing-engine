@@ -27,6 +27,8 @@ Context: FlyRank internship follow-on capstone and TMU B.Tech (CSE, AI & ML) pro
 
 In LEARN and plain BUILD mode: one phase per session segment. Under D-17 batching: two named phases per batch. In every mode, never generate the whole app at once, and `docs/PROGRESS.md` stays **In Progress** until the owner says "verified".
 
+For the final local build only, the owner verified Phase 4 and authorized Phases 5–15 without intermediate sign-offs (D-20). Keep the owner’s environment and development data untouched. See `README.md` for isolated startup and the remaining owner Stripe test; use `migrations/README` for disposable database verification.
+
 ## 3. Locked stack
 
 Python 3.12 · FastAPI · Pydantic v2 + pydantic-settings · PostgreSQL 16 · SQLAlchemy 2.0 async (`AsyncSession`) + psycopg 3 · Alembic · APScheduler 3.x · Stripe SDK (test mode) + Stripe CLI · Docker Compose · Pytest (+ pytest-asyncio, httpx, pytest-cov). Adding a dependency: explain why, get a yes, log it.
@@ -75,17 +77,7 @@ Changing schema, status codes, plan limits, rounding, idempotency semantics, or 
 
 ## 8. Commands (PowerShell)
 
-```powershell
-cd D:\projects\usage-metering-billing-engine
-.\.venv\Scripts\Activate.ps1
-docker compose up -d db
-alembic upgrade head
-python scripts\seed_plans.py            # works from any CWD (D-18)
-uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop   # D-18: Windows needs the selector loop
-pytest -q
-stripe listen --forward-to localhost:8000/webhooks/stripe
-```
-(Commands are Planned until the files they reference exist.)
+Use the [isolated Compose walkthrough](README.md#run-a-fresh-local-instance-powershell) for project startup and the [disposable PostgreSQL recipe](migrations/README) for tests. Both run from `D:\projects\usage-metering-billing-engine`. Activate `.\.venv\Scripts\Activate.ps1` for host Python commands. If running the host API against a separately configured database, use `uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop` (D-18).
 
 ## 9. Where to find things
 

@@ -1,19 +1,4 @@
-"""Revision 0001 against a real PostgreSQL 16 (owner-run; decision Q18-a).
-
-Covers the Phase 3 exit criteria that offline checks cannot:
-
-* ``alembic upgrade head`` creates the ten documented tables in PostgreSQL;
-* the live schema matches the ORM models (no autogenerate drift);
-* the constraints actually reject bad data at the database level;
-* ``alembic downgrade base`` removes everything it created.
-
-PowerShell, from the project root with .venv active and the metering-db
-container healthy:
-
-    docker exec -it metering-db psql -U metering -d postgres -c "CREATE DATABASE metering_test;"
-    $env:TEST_DATABASE_URL = "postgresql+psycopg://metering:change_me_locally@localhost:5432/metering_test"
-    pytest tests/integration -q
-"""
+"""Verify the entire migration chain on disposable PostgreSQL 16; see migrations/README."""
 
 from __future__ import annotations
 
@@ -35,34 +20,6 @@ pytestmark = pytest.mark.integration
 EXPECTED_TABLES = sorted(Base.metadata.tables)
 
 
-@pytest.fixture(scope="module")
-def migrated(alembic_cfg: Config, safe_url: str, sync_engine: sa.Engine) -> None:
-    """Upgrade to head once for the module; leave the database empty afterwards."""
-    cfg = alembic_cfg
-    inspector = sa.inspect(sync_engine)
-    existing = set(inspector.get_table_names())
-    ours = set(EXPECTED_TABLES) | {"alembic_version"}
-    if existing - ours:
-        pytest.skip(
-            f"{safe_url} already holds unrelated tables "
-            f"{sorted(existing - ours)}; point TEST_DATABASE_URL at an empty database"
-        )
-    if existing:
-        # A previous run stopped before its teardown; reset instead of failing.
-        command.downgrade(cfg, "base")
-
-    command.upgrade(cfg, "head")
-    try:
-        yield
-    finally:
-        with sync_engine.connect() as connection:
-            stamped = connection.execute(
-                sa.text("SELECT to_regclass('public.alembic_version')")
-            ).scalar()
-        if stamped:
-            command.downgrade(cfg, "base")
-
-
 def _stamped_revision(sync_engine: sa.Engine) -> str | None:
     with sync_engine.connect() as connection:
         return connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
@@ -71,12 +28,11 @@ def _stamped_revision(sync_engine: sa.Engine) -> str | None:
 def test_upgrade_head_creates_every_documented_table(migrated: None, sync_engine: sa.Engine) -> None:
     tables = set(sa.inspect(sync_engine).get_table_names())
     assert set(EXPECTED_TABLES) <= tables, sorted(set(EXPECTED_TABLES) - tables)
-    assert len(EXPECTED_TABLES) == 10
-    assert len(ALL_MODELS) == 10
+    assert len(EXPECTED_TABLES) == len(ALL_MODELS) == 11
 
 
-def test_upgrade_head_stamps_revision_0001(migrated: None, sync_engine: sa.Engine) -> None:
-    assert _stamped_revision(sync_engine) == "0001_initial_schema"
+def test_upgrade_head_stamps_latest_revision(migrated: None, sync_engine: sa.Engine) -> None:
+    assert _stamped_revision(sync_engine) == "0003_receipt_payments"
 
 
 def test_live_schema_matches_the_models(migrated: None, sync_engine: sa.Engine) -> None:
@@ -117,11 +73,19 @@ def test_one_live_subscription_per_tenant_is_enforced(
             (id, tenant_id, plan_id, status, stripe_subscription_id,
              current_period_start, current_period_end)
         VALUES
-            (:id, :tenant_id, 1, :status, :stripe_id, :start, :end)
+            (:id, :tenant_id, :plan_id, :status, :stripe_id, :start, :end)
         """
     )
 
     with sync_engine.begin() as connection:
+        plan_id = connection.execute(
+            sa.text(
+                "INSERT INTO plans (code, monthly_call_limit, monthly_token_limit, "
+                "base_price_micro_usd, input_rate_micro_per_million, output_rate_micro_per_million) "
+                "VALUES ('subscription_probe', 1, 1, 0, 0, 0) RETURNING id"
+            )
+        ).scalar_one()
+        insert = insert.bindparams(plan_id=plan_id)
         connection.execute(
             sa.text(
                 "INSERT INTO tenants (id, name, email, created_at) "
@@ -142,7 +106,7 @@ def test_one_live_subscription_per_tenant_is_enforced(
         )
 
     # A second live subscription for the same tenant must be rejected...
-    with pytest.raises(sa.exc.IntegrityError):
+    with pytest.raises(sa.exc.IntegrityError) as rejected:
         with sync_engine.begin() as connection:
             connection.execute(
                 insert,
@@ -155,6 +119,8 @@ def test_one_live_subscription_per_tenant_is_enforced(
                     "end": period_end,
                 },
             )
+
+    assert rejected.value.orig.diag.constraint_name == "uq_subscriptions_one_live_per_tenant"
 
     # ...but a canceled one is allowed, which is what makes the index partial.
     with sync_engine.begin() as connection:
@@ -172,7 +138,7 @@ def test_one_live_subscription_per_tenant_is_enforced(
 
 
 def test_check_constraints_reject_bad_rows(migrated: None, sync_engine: sa.Engine) -> None:
-    """Every CHECK from docs/DATABASE.md is enforced by PostgreSQL, not by Python."""
+    """Check the named constraints, so unrelated integrity errors cannot pass the test."""
     with sync_engine.begin() as connection:
         connection.execute(
             sa.text(
@@ -183,12 +149,14 @@ def test_check_constraints_reject_bad_rows(migrated: None, sync_engine: sa.Engin
             )
         )
 
-    def expect_reject(sql: str, params: dict) -> None:
-        with pytest.raises(sa.exc.IntegrityError):
+    def expect_reject(constraint: str, sql: str, params: dict) -> None:
+        with pytest.raises(sa.exc.IntegrityError) as rejected:
             with sync_engine.begin() as connection:
                 connection.execute(sa.text(sql), params)
+        assert rejected.value.orig.diag.constraint_name == constraint
 
     expect_reject(
+        "ck_plans_limits_non_negative",
         "INSERT INTO plans (id, code, monthly_call_limit, monthly_token_limit, "
         "base_price_micro_usd, input_rate_micro_per_million, "
         "output_rate_micro_per_million, stripe_price_id) "
@@ -196,7 +164,7 @@ def test_check_constraints_reject_bad_rows(migrated: None, sync_engine: sa.Engin
         {},
     )
 
-    tenant_id = uuid.uuid4()
+    tenant_id, subscription_id = uuid.uuid4(), uuid.uuid4()
     with sync_engine.begin() as connection:
         connection.execute(
             sa.text(
@@ -205,7 +173,14 @@ def test_check_constraints_reject_bad_rows(migrated: None, sync_engine: sa.Engin
             ),
             {"id": tenant_id, "email": f"check-{tenant_id}@example.test"},
         )
-        # total_tokens must equal input + output
+        connection.execute(
+            sa.text(
+                "INSERT INTO subscriptions (id, tenant_id, plan_id, status, "
+                "current_period_start, current_period_end) "
+                "VALUES (:id, :tenant_id, 99, 'active', now(), now() + interval '1 month')"
+            ),
+            {"id": subscription_id, "tenant_id": tenant_id},
+        )
         connection.execute(
             sa.text(
                 "INSERT INTO usage_counters (tenant_id, period_start, api_calls_used, tokens_used) "
@@ -215,22 +190,26 @@ def test_check_constraints_reject_bad_rows(migrated: None, sync_engine: sa.Engin
         )
 
     expect_reject(
+        "ck_usage_counters_tokens_used_non_negative",
         "UPDATE usage_counters SET tokens_used = -1 "
         "WHERE tenant_id = :tenant_id",
         {"tenant_id": tenant_id},
     )
     expect_reject(
+        "ck_invoices_total_matches_pricing",
         "INSERT INTO invoices (id, tenant_id, subscription_id, period_start, period_end, "
         "usage_cost_micro_usd, base_fee_micro_usd, total_micro_usd, status) "
-        "VALUES (:id, :tenant_id, NULL, :start, :end, 100, 100, 999, 'draft')",
+        "VALUES (:id, :tenant_id, :subscription_id, :start, :end, 100, 100, 999, 'draft')",
         {
             "id": uuid.uuid4(),
             "tenant_id": tenant_id,
+            "subscription_id": subscription_id,
             "start": date(2026, 12, 1),
             "end": date(2026, 12, 31),
         },
     )
     expect_reject(
+        "ck_webhook_events_status_valid",
         "INSERT INTO webhook_events (id, provider, event_id, event_type, payload, status, "
         "received_at, processed_at) "
         "VALUES (:id, 'stripe', :event_id, 'invoice.paid', '{}', 'nonsense', now(), now())",
@@ -248,16 +227,17 @@ def test_duplicate_provider_event_id_is_rejected(migrated: None, sync_engine: sa
     event_id = f"evt_{uuid.uuid4()}"
     with sync_engine.begin() as connection:
         connection.execute(insert, {"id": uuid.uuid4(), "event_id": event_id})
-    with pytest.raises(sa.exc.IntegrityError):
+    with pytest.raises(sa.exc.IntegrityError) as rejected:
         with sync_engine.begin() as connection:
             connection.execute(insert, {"id": uuid.uuid4(), "event_id": event_id})
+    assert rejected.value.orig.diag.constraint_name == "uq_webhook_provider_event"
 
 
 def test_downgrade_base_drops_everything_it_created(
     migrated: None, alembic_cfg: Config, sync_engine: sa.Engine
 ) -> None:
     cfg = alembic_cfg
-    assert _stamped_revision(sync_engine) == "0001_initial_schema"
+    assert _stamped_revision(sync_engine) == "0003_receipt_payments"
 
     command.downgrade(cfg, "base")
 

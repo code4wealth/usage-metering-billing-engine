@@ -1,4 +1,4 @@
-"""The hand-written revision 0001 must produce exactly the model DDL.
+"""The hand-written migration chain must produce exactly the model DDL.
 
 Both sides are rendered by the same PostgreSQL dialect without touching a
 database: the migration through Alembic's offline (`--sql`) mode, the models
@@ -35,7 +35,7 @@ def _alembic_sql(monkeypatch, direction: str) -> str:
         if direction == "up":
             command.upgrade(cfg, "head", sql=True)
         else:
-            command.downgrade(cfg, "0001_initial_schema:base", sql=True)
+            command.downgrade(cfg, "0003_receipt_payments:base", sql=True)
     return buffer.getvalue()
 
 
@@ -54,6 +54,19 @@ def _tables(sql: str) -> dict[str, set[str]]:
     parsed: dict[str, set[str]] = {}
     for name, body in TABLE_RE.findall(sql):
         parsed[name] = {line.strip().rstrip(",") for line in body.splitlines() if line.strip()}
+    # Apply the subsequent revision's table alterations to the initial CREATEs.
+    for table, operation in re.findall(r"ALTER TABLE (\w+) (.*?);", sql, re.DOTALL):
+        if operation.startswith("ADD COLUMN "):
+            parsed[table].add(operation.removeprefix("ADD COLUMN "))
+        elif operation.startswith("ADD CONSTRAINT "):
+            parsed[table].add(operation.removeprefix("ADD "))
+        elif operation.startswith("DROP CONSTRAINT "):
+            name = operation.removeprefix("DROP CONSTRAINT ")
+            parsed[table] = {line for line in parsed[table] if not line.startswith(f"CONSTRAINT {name} ")}
+        elif match := re.fullmatch(r"ALTER COLUMN (\w+) SET DEFAULT (\w+)", operation):
+            column, default = match.groups()
+            parsed[table] = {re.sub(r"DEFAULT \w+", f"DEFAULT {default}", line) if line.startswith(column + " ")
+                             else line for line in parsed[table]}
     return parsed
 
 
@@ -87,7 +100,7 @@ def test_upgrade_stamps_the_revision(monkeypatch) -> None:
     assert "INSERT INTO alembic_version (version_num) VALUES ('0001_initial_schema')" in sql
 
 
-def test_downgrade_drops_all_ten_tables(monkeypatch) -> None:
+def test_downgrade_drops_all_tables(monkeypatch) -> None:
     sql = _alembic_sql(monkeypatch, "down")
     dropped = set(re.findall(r"DROP TABLE (\w+)", sql))
     assert set(Base.metadata.tables) <= dropped

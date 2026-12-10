@@ -1,6 +1,6 @@
 # Engineering Spec (code-level contracts)
 
-Purpose: remove guesswork. If something an implementation needs is **not** in this file, `PRD.md`, `docs/DATABASE.md`, `docs/API.md` or `docs/DECISIONS.md`, the agent must **ask the owner**, not invent it. Everything here is **Planned** until code and tests exist.
+Code-level contracts for the local implementation. Accepted amendments are in `docs/DECISIONS.md`; verification and owner acceptance are tracked in `docs/PROGRESS.md`.
 
 ## 1. Technology and versions
 - Python 3.12, FastAPI, Pydantic v2 + pydantic-settings, SQLAlchemy 2.0 **async** (`AsyncSession`, `create_async_engine`) with **psycopg 3** (`postgresql+psycopg://`), Alembic (sync runner using the same driver), APScheduler 3.x (`AsyncIOScheduler`), Stripe Python SDK, Pytest + pytest-asyncio + httpx + pytest-cov.
@@ -21,6 +21,7 @@ Purpose: remove guesswork. If something an implementation needs is **not** in th
 | STRIPE_SECRET_KEY | `sk_test_...` only | app refuses to start if it does not start with `sk_test_` |
 | STRIPE_WEBHOOK_SECRET | `whsec_...` | CLI secret differs from dashboard endpoint secret |
 | STRIPE_PRO_PRICE_ID | `price_...` | |
+| STRIPE_CHECKOUT_SUCCESS_URL / STRIPE_CHECKOUT_CANCEL_URL | Server-configured HTTP(S) redirect URLs | Default `http://localhost:8000/docs`; never supplied by the client |
 | RATE_LIMIT_PER_MINUTE | per key (or per IP for unauthenticated) | in-memory |
 | IDEMPOTENCY_TTL_HOURS | default 24 | |
 
@@ -92,15 +93,15 @@ Known-answer tests (use injected rates, not `.env`):
 Rounding drift: per-record half-up rounding can exceed the exact aggregate (50,000 one-token calls at 2.5 µ$ = 150,000 µ$ vs exact 125,000 µ$). Accepted under D-2 (flat fee). The invoice usage total is the **sum of ledger rows**, so invoice and ledger always reconcile. Document this in Limitations.
 
 ## 8. Billing gate
-Evaluated before the transaction, read-only, no lock. Free subscriptions are always `active`. Mapping: `past_due` → 402 `billing_past_due`; `unpaid` → 402 `billing_unpaid`; `canceled` → handled by D-6 (a Free row is activated, so a canceled row is never the current one). Only `/v1/*` is gated.
+Evaluated before the metering transaction, read-only, no lock. Recheck the current plan under the shared tenant lock before reserving quota so a concurrent webhook cannot invalidate the initial check. Free subscriptions are active. Mapping: `past_due` → 402 `billing_past_due`; `unpaid` → 402 `billing_unpaid`; cancellation activates a new Free row (D-6). Only `/v1/*` is gated.
 
 ## 9. Stripe webhook handling
 
 | Event | Action |
 |---|---|
-| checkout.session.completed | Link `stripe_customer_id` / `stripe_subscription_id`; set subscription to Pro |
-| invoice.paid | Subscription `active`; invoice `paid`; payment row |
-| invoice.payment_failed | Subscription `past_due`; invoice `past_due` |
+| checkout.session.completed | Reconcile the matching enrollment and configured Pro price; link customer/subscription on a qualifying provider state |
+| invoice.paid | Mark the provider receipt paid, record actual payment allocations, and sync the subscription from Stripe |
+| invoice.payment_failed | Mark an outstanding receipt past due, retain any partial payments, and sync the subscription from Stripe; a settled receipt stays paid |
 | customer.subscription.updated | Sync status (`active`/`past_due`/`unpaid`) and period fields |
 | customer.subscription.deleted | Subscription `canceled`; activate Free row (same transaction) |
 | anything else | store, mark `ignored`, return 200 |
@@ -113,7 +114,9 @@ scheduler = AsyncIOScheduler(timezone="UTC")
 scheduler.add_job(close_previous_period, CronTrigger(day=1, hour=0, minute=0, second=5, timezone="UTC"),
                   id="close_period", coalesce=True, max_instances=1, misfire_grace_time=3600, replace_existing=True)
 ```
-The job closes the **previous** month. Invoice insert uses `ON CONFLICT (tenant_id, period_start) DO NOTHING`, so reruns are safe. Never use `CronTrigger.from_crontab` (weekday numbering differs). Verify exact APScheduler API against the installed version before coding.
+The job closes the **previous** month. A tenant lock, the unique `(tenant_id, period_start)` insert, and a fresh ledger sum make reruns safe. A webhook can create the statement before month close. The UTC `CronTrigger` is constructed with named fields.
+
+D-22: test overlap against `started_at`/`ended_at`, not the latest provider renewal window. For a new statement `total_micro_usd = base_fee_micro_usd`; the usage subtotal is the informational ledger sum. Stripe receipts and payment allocations have their own amounts in µ$. Historical statements retain their original formula. See `DATABASE.md` for the migration and accounting examples in `README.md`.
 
 ## 10b. Idempotency purge job
 Daily job at `03:00 UTC` deletes `idempotency_records WHERE expires_at < now()`.
@@ -121,12 +124,12 @@ Daily job at `03:00 UTC` deletes `idempotency_records WHERE expires_at < now()`.
 ## 11. Sessions and transactions
 - One `AsyncSession` per request via a dependency. Billable path: `async with session.begin():` around steps from idempotency insert to completion.
 - Never share a session between tasks. Concurrency tests create one session per task, and size `pool_size + max_overflow` above N so all N contend on the row lock.
-- Repositories take `tenant_id` as a required argument. No repository method that reads tenant-owned rows without it.
+- Customer-facing repository reads derive `tenant_id` from the authenticated key and scope directly or through the statement. Internal key verification, signed Stripe binding, scheduler enumeration and TTL cleanup have their own scopes.
 
 ## 12. Error catalog
 `invalid_api_key` (401) · `billing_past_due`, `billing_unpaid` (402) · `not_found` (404) · `email_taken`, `already_subscribed` (409) · `validation_error`, `idempotency_key_reuse` (422) · `quota_calls_exceeded`, `quota_tokens_exceeded` (429) · `rate_limited` (429) · `invalid_signature` (400, webhook) · `internal_error` (500). Body shape: `{"error": {"code", "message", "request_id"}}`. Never leak stack traces or SQL.
 
-## 13. Test matrix (all Planned; owner runs and verifies)
+## 13. Test matrix (local results in PROGRESS.md; owner acceptance tracked separately)
 
 | ID | Scenario | Expected |
 |---|---|---|
