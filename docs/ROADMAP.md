@@ -39,10 +39,11 @@ Derived from the Phase 1 row above and the Phase 1 preview. Every box needs real
 - [x] **1.3** Git — identity set globally, branch `main`, `core.autocrlf true`, `.gitignore` confirmed to block `.env` and `.venv/` via `git check-ignore -v`, planning pack committed
 - [x] **1.4** Dependencies installed from `requirements.txt` and versions pinned from `pip freeze`, never typed from memory — psycopg 3.3.9, fastapi 0.165.1, alembic 1.20.1, APScheduler 3.11.3 (3.x, not 4.x), stripe 17.1.0
 - [x] **1.4b** Locked stack respected (A-2, D-15) — `SQLAlchemy[asyncio]>=2.0,<2.1` resolved to SQLAlchemy 2.0.59 **with greenlet 3.5.6 present**; `requirements.txt` re-frozen UTF-8 without BOM
-- [ ] **1.5** `docker-compose.yml` holds a PostgreSQL 16 service only (named volume, healthcheck, port 5432, credentials from `.env`) — file exists and `docker compose config --services` printed `db` with no unset-variable warnings; **still missing:** `docker compose ps` showing `(healthy)` and `docker compose exec db psql -U metering -d metering -c "SELECT version();"` returning `PostgreSQL 16.x`
-- [ ] **1.6** `app/`, `tests/`, `scripts/` skeleton from `docs/ARCHITECTURE.md` §12 — empty packages, docstring-only modules, no business logic, all packages importable
-- [ ] Phase 1 committed (owner's message; ROADMAP's suggestion for this phase is `chore: project skeleton and tooling`)
-- [ ] `docs/PROGRESS.md` Phase 1 → **Completed**, only after the owner says "Phase 1 verified"
+- [x] **1.5** `docker-compose.yml` holds a PostgreSQL 16 service only (named volume, healthcheck, port 5432, credentials from `.env`) — owner-reported: service `db`, container `metering-db`, health `healthy`, restarts `0`, and `docker compose exec db psql -U metering -d metering -c "SELECT version();"` → `PostgreSQL 16.16 on x86_64-pc-linux-musl` / `(1 row)`
+- [x] **1.6** `app/`, `tests/`, `scripts/` skeleton from `docs/ARCHITECTURE.md` §12 — 27 files, docstring-only modules, no business logic; `ast.parse` clean on every `app/*.py`; `pricing.py` docstring says "Implemented in Phase 7 (D-16)"; `scripts/seed_plans.py` raises `NotImplementedError` as designed
+- [ ] **1.6b** 10-package import check — **not evidenced**; the owner pasted the file listing, the `ast.parse` check, the `pricing.py` grep and the `NotImplementedError`, but never the `import app, app.core, ...` output. Run it once and tick this box
+- [x] Phase 1 committed and pushed — `a7168f2 chore: pin dependencies, add postgres compose service` (first created as `5b41366`, rewritten by the rebase onto `c0d9f7a`) and `144e129 chore: add app module stubs and placeholders`; push was a fast-forward `c0d9f7a..144e129 main -> main`
+- [x] `docs/PROGRESS.md` Phase 1 → **Completed** — the owner said "Phase 1 verified"
 
 ## Phase 1 preview (first implementation task)
 Create `D:\projects\usage-metering-billing-engine`, `git init`, Python 3.12 venv, install base dependencies, start Postgres 16 in Docker, and confirm `psql`/connection works. No application code yet.
