@@ -41,15 +41,21 @@ Statuses: **Accepted** (locked) · **Accepted default** (recommended default app
 | P-15 | **Async stack**: SQLAlchemy `AsyncSession` + psycopg 3, async FastAPI | Matches report §4.3 and pytest-asyncio plan. |
 | P-1..P-6 | SHA-256 key hashing with 256-bit secrets; counters table + atomic UPDATE; rates as µ$ per 1M tokens; single rounding point; no `users` table; account reads stay open during 402 | From the Planning Pack |
 
-## Open questions (need owner answer)
-| ID | Question | Default if unanswered |
+## Accepted (owner-confirmed D-11 to D-16)
+| ID | Decision | Reason |
 |---|---|---|
-| D-11 | Stripe's subscription billing cycle starts on the purchase date, but quotas follow UTC calendar months. Keep them decoupled (quota = calendar month; Stripe period informational)? | Yes, decoupled |
-| D-12 | Pro price: your report states USD 49/month. Confirm `PRO_PRICE_MICRO_USD=49000000`? | Use 49000000 as config, labelled "confirm" |
-| D-13 | Include "Prepare Stripe test product/price" as a Phase 11 manual step done by you in the Stripe dashboard? | Yes; agent never sees secret keys |
+| D-11 | Keep quota (UTC calendar month) decoupled from Stripe's billing period | Stripe period is informational; quota resets on UTC calendar month |
+| D-12 | Pro price is USD 49/month (`PRO_PRICE_MICRO_USD=49000000`) | Confirmed by owner |
+| D-13 | Owner creates Stripe test product/price in dashboard and supplies only `STRIPE_PRO_PRICE_ID` | Agent never sees secret keys |
+| D-14 | The project uses a uv-managed Python 3.12.16 virtual environment at `.venv`. Python 3.14 stays installed on the machine but is not used. Always activate `.venv` (`.\.venv\Scripts\Activate.ps1`) before running any project command. | Matches locked stack A-2 |
+| D-15 | Pin `SQLAlchemy[asyncio]>=2.0,<2.1`. Revisit the 2.1 upgrade after Phase 13, when a real test suite exists. | greenlet is not installed by default on 2.1 (it moved behind the `[asyncio]` extra) and the spec is locked to 2.0 (A-2). Owner chose Option A. Real result on the owner machine: SQLAlchemy 2.0.59 + greenlet 3.5.6, cp312 wheels |
+| D-16 | `app/services/pricing.py` (the pure token→µ$ functions and the single rounding point) is implemented in **Phase 7**, not Phase 10. Phase 10 keeps invoices, period close and the scheduler. | Phase 7 delivers the `/v1/usage/simulate` endpoint and `usage_records` rows, and both carry `cost_micro_usd` (`docs/API.md` §13, invariant I1). The ledger cannot be written without pricing, so pricing must exist by Phase 7 |
+
+## Open questions (need owner answer)
+- (none; D-11..D-16 answered)
 
 ## Report/synopsis sync (items to update in the TMU report)
-- §3.3 outputs list and status codes: 409 is only `email_taken` in v1 (idempotency 409 not emitted).
+- §3.3 outputs list and status codes: 409 is `email_taken` (`POST /tenants`) and `already_subscribed` (`POST /subscriptions`) in v1. The idempotency 409 `idempotency_in_progress` stays reserved and is not emitted (P-7).
 - §4.1B: record decision P-7 as chosen (single transaction, blocking replay).
 - §4.1F: mark D-1..D-10 accepted defaults; add P-8 (unique dropped) and D-11.
 - §4.3: add TC009b, TC011b, TC013b, TC018, TC019, TC020 (all Planned).

@@ -116,7 +116,7 @@ scheduler.add_job(close_previous_period, CronTrigger(day=1, hour=0, minute=0, se
 The job closes the **previous** month. Invoice insert uses `ON CONFLICT (tenant_id, period_start) DO NOTHING`, so reruns are safe. Never use `CronTrigger.from_crontab` (weekday numbering differs). Verify exact APScheduler API against the installed version before coding.
 
 ## 10b. Idempotency purge job
-Daily job deletes `idempotency_records WHERE expires_at < now()`.
+Daily job at `03:00 UTC` deletes `idempotency_records WHERE expires_at < now()`.
 
 ## 11. Sessions and transactions
 - One `AsyncSession` per request via a dependency. Billable path: `async with session.begin():` around steps from idempotency insert to completion.
@@ -124,7 +124,7 @@ Daily job deletes `idempotency_records WHERE expires_at < now()`.
 - Repositories take `tenant_id` as a required argument. No repository method that reads tenant-owned rows without it.
 
 ## 12. Error catalog
-`invalid_api_key` (401) · `billing_past_due`, `billing_unpaid` (402) · `not_found` (404) · `email_taken` (409) · `validation_error`, `idempotency_key_reuse` (422) · `quota_calls_exceeded`, `quota_tokens_exceeded` (429) · `rate_limited` (429) · `invalid_signature` (400, webhook) · `internal_error` (500). Body shape: `{"error": {"code", "message", "request_id"}}`. Never leak stack traces or SQL.
+`invalid_api_key` (401) · `billing_past_due`, `billing_unpaid` (402) · `not_found` (404) · `email_taken`, `already_subscribed` (409) · `validation_error`, `idempotency_key_reuse` (422) · `quota_calls_exceeded`, `quota_tokens_exceeded` (429) · `rate_limited` (429) · `invalid_signature` (400, webhook) · `internal_error` (500). Body shape: `{"error": {"code", "message", "request_id"}}`. Never leak stack traces or SQL.
 
 ## 13. Test matrix (all Planned; owner runs and verifies)
 

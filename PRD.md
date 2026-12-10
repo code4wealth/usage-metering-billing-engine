@@ -163,7 +163,7 @@ Modular monolith: FastAPI app, service layer, repository layer, PostgreSQL. Deta
 | 402 | Metered endpoint, subscription `past_due` | `billing_past_due` |
 | 402 | Metered endpoint, subscription `unpaid` | `billing_unpaid` |
 | 404 | Not found or other tenant's resource | `not_found` |
-| 409 | Email already registered (`POST /tenants`). `idempotency_in_progress` is reserved and not emitted in v1 (P-7) | `email_taken` |
+| 409 | Email already registered (`POST /tenants`), or tenant already on Pro (`POST /subscriptions`). `idempotency_in_progress` is reserved and not emitted in v1 (P-7) | `email_taken` / `already_subscribed` |
 | 422 | Invalid body, or key reused with different body | `validation_error` / `idempotency_key_reuse` |
 | 429 | Calls exhausted / tokens exhausted | `quota_calls_exceeded` / `quota_tokens_exceeded` |
 
