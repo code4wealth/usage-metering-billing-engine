@@ -11,6 +11,14 @@ async def test_health_is_200_ok(client) -> None:
     assert response.json() == {"status": "ok"}
 
 
+async def test_root_index_returns_service_links_outside_openapi(client) -> None:
+    response = await client.get("/")
+    assert response.status_code == 200
+    assert response.json()["docs"] == "/docs"
+    openapi = await client.get("/openapi.json")
+    assert "/" not in openapi.json()["paths"]
+
+
 async def test_ready_is_503_not_configured_without_an_engine(client) -> None:
     """No lifespan ran, so there is no engine: report honestly, never a fake 200."""
     response = await client.get("/health/ready")

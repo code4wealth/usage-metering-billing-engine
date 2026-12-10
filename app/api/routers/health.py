@@ -23,6 +23,17 @@ OK = 200
 SERVICE_UNAVAILABLE = 503
 
 
+@router.get("/", include_in_schema=False, status_code=OK)
+async def service_root() -> dict[str, str]:
+    """Friendly root index outside the 18-route OpenAPI contract."""
+    return {
+        "service": "Usage Metering & Billing Engine",
+        "docs": "/docs",
+        "health": "/health",
+        "ready": "/health/ready",
+    }
+
+
 @router.get("/health", status_code=OK)
 async def health() -> dict[str, str]:
     """Liveness: the process is up and serving. Deliberately does no I/O."""
