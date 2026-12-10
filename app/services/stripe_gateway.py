@@ -34,6 +34,11 @@ class StripeGateway:
         subscription = await asyncio.to_thread(self.client.v1.subscriptions.retrieve, subscription_id)
         return subscription.to_dict()
 
+    async def portal(self, customer: str) -> str:
+        session = await asyncio.to_thread(self.client.v1.billing_portal.sessions.create,
+                                          {"customer": customer, "return_url": str(self.settings.stripe_checkout_cancel_url)})
+        return session.url
+
     async def paid_parts(self, invoice_id: str) -> list[dict]:
         def fetch() -> list[dict]:
             page = self.client.v1.invoice_payments.list({"invoice": invoice_id, "status": "paid", "limit": 100})

@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ALREADY_SUBSCRIBED, BILLING_PAST_DUE, BILLING_UNPAID, AppError
+from app.core.errors import NOT_FOUND
 from app.db.base import utcnow
 from app.repositories import subscriptions, tenants
 from app.schemas.subscriptions import CheckoutLink, PlanInfo, SubscriptionInfo
@@ -40,3 +41,11 @@ async def checkout(session: AsyncSession, tenant_id: UUID, gateway: StripeGatewa
         tenant = await tenants.get(session, tenant_id)
         free_id, customer = sub.id, tenant.stripe_customer_id
     return CheckoutLink(checkout_url=await gateway.checkout(tenant_id, free_id, customer))
+
+
+async def portal(session: AsyncSession, tenant_id: UUID, gateway: StripeGateway) -> dict[str, str]:
+    async with session.begin():
+        customer = (await tenants.get(session, tenant_id)).stripe_customer_id
+    if not customer:
+        raise AppError(404, NOT_FOUND, "No Stripe customer for this workspace")
+    return {"portal_url": await gateway.portal(customer)}

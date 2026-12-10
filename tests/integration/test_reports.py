@@ -36,6 +36,12 @@ async def test_tenant_reports_pagination_and_billing_restrictions(tenant_client,
     last = (await tenant_client.get("/usage/history", headers=first, params={"cursor": page["next_cursor"]})).json()
     assert len(last["items"]) == 1 and last["next_cursor"] is None
     assert {r["request_id"] for r in page["items"] + last["items"]} == ids
+    audit = (await tenant_client.get('/usage/history', headers=first, params={'audit': 'true', 'prefix': 'shared-'})).json()
+    assert audit['counts'] == {'succeeded': 1}
+    proof, = audit['items']
+    assert proof['tenant_id'] == account['tenant_id'] and proof['api_key_prefix'] == account['api_key'][4:12]
+    assert proof['idempotency_key'] == 'shared-key' and proof['input_rate_micro_per_million'] == 2_500_000
+    assert (await tenant_client.get('/usage/history?audit=true&status=failed', headers=first)).json()['items'] == []
     for params in ({"from": (at + timedelta(seconds=1)).isoformat()}, {"to": at.isoformat()}):
         assert (await tenant_client.get("/usage/history", headers=first, params=params)).json()["items"] == []
     for params in ({"cursor": "invalid!"}, {"limit": 101}, {"from": "2028-06-01"}, {"from": at.isoformat(), "to": at.isoformat()}):

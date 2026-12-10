@@ -27,11 +27,13 @@ async def counts(session: AsyncSession, tenant_id: UUID, period: date) -> tuple[
 
 
 async def append(session: AsyncSession, tenant_id: UUID, key_id: UUID, request_id: UUID, path: str,
-                 now: datetime, idem_key: str, input_tokens: int, output_tokens: int, cost: int) -> UUID:
+                 now: datetime, idem_key: str, input_tokens: int, output_tokens: int, cost: int,
+                 input_rate: int, output_rate: int) -> UUID:
     statement = insert(UsageRecord).values(
         tenant_id=tenant_id, api_key_id=key_id, endpoint=path, requested_at=now, idempotency_key=idem_key,
         input_tokens=input_tokens, output_tokens=output_tokens, total_tokens=input_tokens + output_tokens,
-        cost_micro_usd=cost, call_count=1, status="succeeded")
+        cost_micro_usd=cost, input_rate_micro_per_million=input_rate, output_rate_micro_per_million=output_rate,
+        call_count=1, status="succeeded")
     # X-Request-ID is a correlation hint. Two independent requests may reuse it.
     statement = statement.on_conflict_do_nothing(index_elements=[UsageRecord.request_id]).returning(UsageRecord.request_id)
     while True:

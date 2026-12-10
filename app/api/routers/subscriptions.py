@@ -21,3 +21,8 @@ async def current(caller: CurrentTenant, session: Session) -> SubscriptionInfo:
 async def checkout(caller: CurrentTenant, session: Session, request: Request,
                    body: CheckoutRequest = CheckoutRequest()) -> CheckoutLink:
     return await subscriptions.checkout(session, caller, request.app.state.stripe)
+
+
+@router.post("/billing/portal", status_code=201)
+async def portal(caller: CurrentTenant, session: Session, request: Request) -> dict[str, str]:
+    return await subscriptions.portal(session, caller, request.app.state.stripe)

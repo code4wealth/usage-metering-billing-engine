@@ -19,9 +19,9 @@ async def period_tenants(session: AsyncSession, start: datetime, end: datetime) 
     return (await session.scalars(select(Subscription.tenant_id).where(*_overlap(start, end)).distinct())).all()
 
 
-async def period_plan(session: AsyncSession, tenant_id: UUID, start: datetime, end: datetime) -> tuple[UUID, int] | None:
+async def period_plan(session: AsyncSession, tenant_id: UUID, start: datetime, end: datetime) -> tuple[UUID, int, str] | None:
     # A month with several Pro enrollments still has one flat fee (D-22).
-    return (await session.execute(select(Subscription.id, Plan.base_price_micro_usd)
+    return (await session.execute(select(Subscription.id, Plan.base_price_micro_usd, Plan.code)
             .join(Plan, Plan.id == Subscription.plan_id).where(Subscription.tenant_id == tenant_id, *_overlap(start, end))
             .order_by((Plan.code == "pro").desc(), Subscription.started_at.desc(), Subscription.id).limit(1))).tuples().one_or_none()
 

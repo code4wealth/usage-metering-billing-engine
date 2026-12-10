@@ -32,7 +32,8 @@ async def simulate(session: AsyncSession, key: Credential, body: TokenCounts,
             cost = usage_cost(body.input_tokens, body.output_tokens, plan.input_rate_micro_per_million,
                               plan.output_rate_micro_per_million)
             record_id = await usage.append(session, tenant_id, key.key_id, request_id, path, now, idem_key,
-                                           body.input_tokens, body.output_tokens, cost)
+                                           body.input_tokens, body.output_tokens, cost,
+                                           plan.input_rate_micro_per_million, plan.output_rate_micro_per_million)
             await billing.accrue_if_invoiced(session, tenant_id, month_bounds(now)[0].date(), cost)
             response = MeteredResponse(request_id=record_id, total_tokens=body.total, cost_micro_usd=cost, usage=totals)
             await idempotency.complete(session, tenant_id, claim_id, response.model_dump(mode="json"))

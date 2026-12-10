@@ -43,7 +43,7 @@ test('preview states isolate writes, display both quota codes and keep reports o
   expect(copied).toBe(id);
   await page.getByRole('link', { name: 'View Full Ledger' }).click();
   await page.getByRole('button', { name: 'Load older requests' }).click();
-  await expect(rows(page)).toHaveCount(10);
+  await expect(page.locator('.audit-table tbody tr')).toHaveCount(40);
   await page.getByRole('link', { name: 'Overview' }).click();
   await expect(gauge(page)).toHaveAttribute('aria-valuenow', '841');
   await state(page).selectOption('exhausted');
@@ -100,7 +100,7 @@ test('workspace grid, sidebar, keyboard skip link, mobile menu and readable phon
   await page.getByRole('button', { name: 'Open workspace navigation' }).click();
   await page.getByRole('dialog').getByRole('link', { name: 'API Simulator' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Send metered call' }).click();
+  await page.getByRole('button', { name: 'Send Metered Request' }).click();
   await expect(page.getByRole('status')).toContainText('4100');
 });
 
@@ -122,6 +122,9 @@ test('live contracts use the configured rate and fee, distinguish quota/rate/bil
       case '/api/subscriptions/current': return route.fulfill({ json: { plan, status } });
       case '/api/plans': return route.fulfill({ json: [{ code: 'free', base_price_micro_usd: 0 }, { code: 'pro', base_price_micro_usd: 39_000_000 }] });
       case '/api/billing/summary': return route.fulfill({ json: { ...period, base_fee_micro_usd: 39_000_000, usage_cost_micro_usd: 4100 } });
+      case '/api/billing/portal':
+        expect(req.method()).toBe('POST'); expect(req.postData()).toBeNull();
+        return route.fulfill({ status: 201, json: { portal_url: 'https://billing.stripe.test/tenant-portal' } });
       case '/api/api-keys': return route.fulfill({ json: [{ id: randomUUID(), prefix: 'abcd1234', status: 'active', label: '' }] });
       case '/api/usage/history': expect(url.searchParams.get('limit')).toBe('5'); return route.fulfill({ json: { items: [], next_cursor: null } });
       case '/api/v1/usage/simulate': return route.fulfill({ status: code === 'billing_unpaid' ? 402 : 429, headers: { 'Retry-After': '42' }, json: { error: { code } } });
@@ -134,6 +137,9 @@ test('live contracts use the configured rate and fee, distinguish quota/rate/bil
   await page.route('https://checkout.stripe.test/**', (route) => route.fulfill({ body: 'Intercepted hosted Checkout' }));
   await connect(page, key);
   await expect(page.locator('.billing-banner')).toContainText('billing_unpaid');
+  await page.getByRole('button', { name: 'Resolve Payment in Stripe' }).click();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Continue to Stripe' })).toHaveAttribute('href', 'https://billing.stripe.test/tenant-portal');
+  await page.keyboard.press('Escape'); await expect(page.locator('.billing-banner')).toContainText('billing_unpaid');
   await expect(page.locator('.metrics-grid')).toContainText('$39.00/mo');
   await expect(page.locator('.metrics-grid')).toContainText('$39.004100');
   await expect(page.locator('.quick-strip')).toContainText('41 req/min');

@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 
 from app.api.deps import CurrentTenant, Session
-from app.schemas.keys import KeyCreate, KeyInfo, KeyIssued
+from app.schemas.keys import KeyCreate, KeyDetails, KeyInfo, KeyIssued
 from app.services import auth
 
 router = APIRouter(prefix="/api-keys", tags=["keys"])
@@ -16,8 +16,8 @@ async def create_key(caller: CurrentTenant, session: Session, response: Response
 
 
 @router.get("")
-async def list_keys(caller: CurrentTenant, session: Session) -> list[KeyInfo]:
-    return await auth.list_keys(session, caller)
+async def list_keys(caller: CurrentTenant, session: Session, details: bool = False) -> list[KeyDetails | KeyInfo]:
+    return await auth.list_keys(session, caller, details)
 
 
 @router.delete("/{key_id}", status_code=204)

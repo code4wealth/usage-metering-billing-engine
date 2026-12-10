@@ -21,6 +21,7 @@ Source: `docs/diagrams/src/11_er_diagram.dot` (Graphviz). Eleven application tab
 **Columns:** `key_prefix` (unique, lookup), `key_hash` (SHA-256 hex of the full key), `revoked_at` (soft revoke), `last_used_at`.
 **FK:** `tenant_id → tenants.id ON DELETE CASCADE`. **Index:** unique `key_prefix`; index `tenant_id`.
 **Rule:** plaintext never persisted. Management uses the public UUID; an optional label is stored alongside the prefix. An empty label is also valid for pre-existing keys.
+New keys record `created_at`; `last_used_at` and `revoked_at` describe use and revocation independently. Unknown times remain null.
 
 ### plans
 **Purpose:** Free and Pro definitions. Limits live here, not in code. Seeded by `scripts/seed_plans.py`.
@@ -50,6 +51,7 @@ Postgres row-level locking serializes concurrent updates on the same row, which 
 
 ### usage_records (append-only ledger)
 **Purpose:** audit trail and billing source.
+New rows snapshot `input_rate_micro_per_million` and `output_rate_micro_per_million` in the same transaction as the rounded cost. The audit drawer can therefore reproduce a charge after rates change. Earlier rows retain their charge without inventing missing rates.
 **Constraints:** `request_id` unique; `total_tokens = input_tokens + output_tokens` (CHECK); tokens and cost ≥ 0; `status IN ('succeeded','failed')`.
 **No unique constraint on `(tenant_id, idempotency_key)`** (decision P-8). Exactly-once is enforced by `idempotency_records` within its TTL; the column here is informational. A unique here would raise IntegrityError for a late retry after the idempotency row expires.
 **Indexes:** `(tenant_id, requested_at DESC)` for history; `(tenant_id, requested_at)` for period sums.
@@ -67,7 +69,9 @@ Unique `(tenant_id, period_start)`; `period_end` is exclusive. For a new stateme
 Payment rows use Stripe's per-invoice `amount_paid` for each paid allocation. If an older or paginated event omits the complete list, the service fetches it before opening the write transaction. A later paid event can add a newly reported allocation to the same receipt. The original paid receipt imported from revision 0001 retains its recorded amounts.
 
 ### Forward migration and compatibility
-`0001_initial_schema` is unchanged. `0002_flat_statements` flags all existing statements with `legacy_total=true`: for those rows only the old usage-plus-base CHECK still applies. It copies the old Stripe invoice association to a receipt, links existing payments when possible and leaves original IDs, monetary amounts and plan prices intact. `0003_receipt_payments` preserves legacy intent IDs and makes payment deduplication per receipt. Downgrades refuse data the older schema cannot represent. The populated-upgrade test starts from revision 0001 with a USD 20 plan, a nonzero usage subtotal and an existing paid invoice.
+`0001_initial_schema` is unchanged. `0002_flat_statements` flags all existing statements with `legacy_total=true`: for those rows only the old usage-plus-base CHECK still applies. It copies the old Stripe invoice association to a receipt, links existing payments when possible and leaves original IDs, monetary amounts and plan prices intact. `0003_receipt_payments` preserves legacy intent IDs and makes payment deduplication per receipt. Downgrades of those revisions refuse accounting data the older schema cannot represent. The populated-upgrade test starts from revision 0001 with a USD 20 plan, a nonzero usage subtotal and an existing paid invoice.
+
+`0004_audit_metadata` adds the nullable key issuance timestamp and the two nullable ledger rates. It does not backfill rows or update plan prices. Its downgrade drops just these three columns.
 
 ### webhook_events
 **Purpose:** dedupe + audit of provider events. **Unique:** `(provider, event_id)`. `status IN ('received','processed','failed','ignored')`.

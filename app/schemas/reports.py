@@ -23,6 +23,7 @@ class UsageOverview(CurrentUsage):
     input_tokens: int
     output_tokens: int
     last_seven_days: list[DailyUsage]
+    month_days: list[DailyUsage]
     rate_limit_per_minute: int
 
 
@@ -43,6 +44,19 @@ class LedgerEntry(BaseModel):
 class HistoryPage(BaseModel):
     items: list[LedgerEntry]
     next_cursor: str | None
+
+
+class AuditEntry(LedgerEntry):
+    tenant_id: UUID
+    api_key_prefix: str
+    idempotency_key: str | None
+    input_rate_micro_per_million: int | None
+    output_rate_micro_per_million: int | None
+
+
+class AuditPage(HistoryPage):
+    items: list[AuditEntry]
+    counts: dict[str, int]
 
 
 class PaymentInfo(BaseModel):
@@ -66,6 +80,8 @@ class ReceiptInfo(BaseModel):
 class StatementInfo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
+    plan: str
+    ledger_cost_micro_usd: int
     period_start: date
     period_end: date
     status: str
@@ -79,6 +95,7 @@ class StatementInfo(BaseModel):
 
 class BillingSummary(BaseModel):
     plan: str
+    statement_plan: str
     status: str
     period_start: date
     period_end: date

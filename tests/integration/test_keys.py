@@ -14,6 +14,10 @@ async def test_key_lifecycle_and_isolation(tenant_client, account):
     assert len(keys) == 2
     assert all(set(key) == {"id", "prefix", "label", "status"} for key in keys)
     assert {**issued, "api_key": None} == {**next(key for key in keys if key["id"] == issued["id"]), "api_key": None}
+    detailed = (await tenant_client.get('/api-keys?details=true', headers=headers)).json()
+    unused = next(key for key in detailed if key['id'] == issued['id'])
+    assert unused['created_at'] and unused['last_used_at'] is None and unused['revoked_at'] is None
+    assert 'api_key' not in unused and 'key_hash' not in unused
     other = await tenant_client.post("/tenants", json={"name":"Other", "email":f"{uuid4()}@example.com"})
     path = f"/api-keys/{issued['id']}"
     assert (await tenant_client.delete(path, headers={"X-API-Key": other.json()["api_key"]})).status_code == 404

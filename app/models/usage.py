@@ -76,6 +76,8 @@ class UsageRecord(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
     total_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
     cost_micro_usd: Mapped[int] = mapped_column(MICRO_USD, nullable=False)
+    input_rate_micro_per_million: Mapped[int | None] = mapped_column(MICRO_USD)
+    output_rate_micro_per_million: Mapped[int | None] = mapped_column(MICRO_USD)
     # Informational only - no unique constraint here (decision P-8).
     idempotency_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False)

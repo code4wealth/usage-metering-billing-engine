@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -18,3 +19,9 @@ class KeyInfo(BaseModel):
 
 class KeyIssued(KeyInfo):
     api_key: str = Field(repr=False)
+
+
+class KeyDetails(KeyInfo):
+    created_at: datetime | None
+    last_used_at: datetime | None
+    revoked_at: datetime | None

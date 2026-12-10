@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.errors import INTERNAL_ERROR, INVALID_API_KEY, NOT_FOUND, AppError
 from app.repositories import api_keys
-from app.schemas.keys import KeyInfo, KeyIssued
+from app.schemas.keys import KeyDetails, KeyInfo, KeyIssued
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +37,9 @@ async def create_key(session: AsyncSession, tenant_id: UUID, label: str) -> KeyI
         return await issue_key(session, tenant_id, label)
 
 
-async def list_keys(session: AsyncSession, tenant_id: UUID) -> list[KeyInfo]:
-    return [KeyInfo.model_validate(row) for row in await api_keys.list_keys(session, tenant_id)]
+async def list_keys(session: AsyncSession, tenant_id: UUID, details: bool = False) -> list[KeyInfo]:
+    model = KeyDetails if details else KeyInfo
+    return [model.model_validate(row) for row in await api_keys.list_keys(session, tenant_id)]
 
 
 async def revoke_key(session: AsyncSession, tenant_id: UUID, key_id: UUID) -> None:

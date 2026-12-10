@@ -36,7 +36,7 @@ The actual curl and Python snippets copied from the live reveal produced the sam
 
 ### Screen 2 — overview and quota usage
 
-**In Progress — awaiting owner verification.** [Open the four-state local preview](../README.md#preview-the-quota-dashboard-screen-2). The shared workspace shell connects the overview, simulator, ledger, keys and billing. A registered tenant re-enters a saved key; only its ID, name and root prefix pass from onboarding. The overview reads monthly counters, token splits, seven UTC days of usage, the configured fee and rate limit, and the latest five ledger rows.
+**In Progress — awaiting owner verification.** [Open the local preview](../README.md#preview-the-quota-dashboard-screen-2). The shared workspace shell connects the overview, simulator, ledger, keys and billing. A registered tenant re-enters a saved key; only its ID, name and root prefix pass from onboarding. The overview reads monthly counters, token splits, seven UTC days of usage, the configured fee and rate limit, and the latest five ledger rows.
 
 - **Browser and build:** `npm run build` passed. With Chrome and the disposable FastAPI backend, `npm test -- --workers=1 --reporter=list` reported **17 passed (1.3m)**. Coverage includes all four preview states, the 80% warning boundary, both monthly 429 codes, rate limiting, readable reports during 402, UTC year rollover, tenant identity, revoked-key handling and the Screen 1 one-time reveal. Retrying a lost write response produced one ledger entry; after an accepted write, retrying a failed report read issued no second write. At 320, 390, 768, 820, 1024 and 1440 px the ledger fitted its container; all six cells of a phone row were visible without sideways scrolling.
 - **Final phone regression:** at 320 px, hyphens in a generated key could wrap the reveal onto a third line and grow the frame by 11 px. The display now wraps the key at any character without changing its contents. A fixed hyphenated test key reproduced the failure before the change. After this fix and the dashboard touch-target adjustment, the production build and the full browser suite without the disposable backend passed: **14 passed (1.1m)**.
@@ -56,7 +56,30 @@ The actual curl and Python snippets copied from the live reveal produced the sam
 
 </details>
 
+### Screens 3–6 — simulator, ledger, keys and billing
+
+**Implemented; awaiting owner verification.** [Open the workspace screens](../README.md#simulator-ledger-keys-and-billing-screens-36). They share the shell and authenticated account with Overview. Selecting another mock fixture preserves the first fixture's changes; onboarding creates a separate, empty Free workspace. Moving **Preview State** into the page heading resolved the earlier overlap with ledger timestamps.
+
+- **Build and browser:** `npm run build` passed. The production Chrome suite with an isolated FastAPI/PostgreSQL backend reported **24 passed (1.7m)**. All four new pages fit the viewport at 320, 390, 768, 1024 and 1440 px; the proof drawer measured 460 px on desktop and 320 px on the smallest phone. Returning to onboarding immediately after its first 500-token call showed **$0.004100**. A focused production rerun also confirmed that both Escape and the close button respect the new-key backup gate: **1 passed**.
+- **Metering and audit:** one input token at the approved rate rounded from 2.5 to **3 µ$**. A replay returned the original body and replay header; a payload mismatch and a revoked key stopped before quota. With quota for two calls, two of five distinct mock keys committed. On live FastAPI, two of five 40,000-token requests committed; the other three hit the token limit. Five requests sharing a fresh key produced **one write and four replays**. After both bursts, the live Free draft and ledger agreed at **208,200 µ$**, with zero assessed and no provider receipt. Export returned all 641 matching mock rows even with only 100 loaded.
+- **Keys and billing:** live tests covered one-time creation, revocation, inline `409 email_taken`, and rejection of another tenant's pasted key before metering. Four local event previews exercised entitlement, failed payment, recovery and cancellation with no Stripe traffic. An intercepted hosted Checkout URL left Free active. Tenant-scoped portal creation was tested using simulated Stripe transport. The real Stripe test purchase remains an [owner check](../README.md#owner-check-stripe-test-purchase).
+- **PostgreSQL:** the full suite on disposable PostgreSQL 16 reported **159 passed, 2 skipped, 1 warning in 224.38s; 96.53% services coverage**. Both skips exercise non-Windows branches; the warning is FastAPI's OpenTelemetry deprecation. The API database reached `0004_audit_metadata` and exposed 19 OpenAPI operations. The pytest database had zero application tables after teardown. After cleanup, `umescreens9bd2` had zero containers, networks, volumes or images; `metering-db` reported `healthy`, `restarts=0`. The owner’s `.env`, databases and USD 20 plan were untouched.
+- **Simulator visual check: `GATE: OPEN 28 (rounds used up)`**, with 17 nonblocking warnings. One waiver applied: `moment-none`, because the pipeline animates the result of an actual request in the workspace. On the five-width layout check, the findings concerned alignment to the page edges. The desktop and phone performance runs each had zero broken requests and `0.000` layout shift; both warned about 471.1 KiB of parsed JavaScript. Transfer was 253.1 KiB at 1440 px and 252.0 KiB at 390 px.
+
+<details>
+<summary>Simulator visual findings by check (28)</summary>
+
+| Area | Open findings |
+|---|---|
+| First screen and content | `hero-fill` (1), `hero-screen` (2), `section-height` (1), `one-section` (1), `one-heading` (1): the heading, pipeline, composer and inspector share a viewport, and the refresh footer is one control. `no-visual` (1), `cta` (1), `copy-headline` (1): the checker expects a hero image, button and sales headline. |
+| Shell and panels | `flush` (1) on the pipeline; `container-edges` (6) on the top bar, heading, work area, React root and two inspector headings; `row-lines` (3) on the price, stages and token controls; `split-pair` (1) on the composer/inspector columns. |
+| Controls and type | `button-styles` (1) on the active navigation link and actions; `off-grid` (1) on the phone clock; `edge-left` (5) on panel headings, subtitle and empty state; `lines` (1) on the three desktop text alignments. |
+
+</details>
+
 ## Local verification
+
+The results below are the backend baseline before the workspace UI was added. The [Screens 3–6 verification](#screens-36--simulator-ledger-keys-and-billing) covers the current revision.
 
 Windows 11, project Python 3.12.16, fresh PostgreSQL 16.16. The application DSN was pointed at an unused host and pytest was explicitly pointed at the disposable `metering_test` database. Commands to reproduce: [migration/test recipe](../migrations/README), [isolated Compose and Stripe walkthrough](../README.md).
 
@@ -113,7 +136,7 @@ Required test coverage of 80% reached. Total coverage: 96.33%
 ## Remaining owner checks
 - [ ] Confirm Phase 0 scope after reviewing the PRD and architecture.
 - [ ] Complete the real **Stripe test-mode** Checkout with the owner's price and CLI signing secret; compare the Pro state, receipt and actual payment with Stripe. See [owner check](../README.md#owner-check-stripe-test-purchase).
-- [ ] Review Screens 1–2 and accept the Phase 5–15 implementation on the [feature branch](https://github.com/code4wealth/usage-metering-billing-engine/tree/arena/04af2a9d-usage-metering-billing-engine).
+- [ ] Review Screens 1–6 and accept the Phase 5–15 implementation on the [feature branch](https://github.com/code4wealth/usage-metering-billing-engine/tree/arena/04af2a9d-usage-metering-billing-engine).
 
 ## Bugs
 All three were found from owner-pasted real output on Windows 11 / Python 3.12.16. The Linux sandbox cannot reproduce any of them (D-18), so each fix is covered by a test that either fakes `sys.platform` or runs only on Windows.

@@ -22,7 +22,7 @@ async def insert_key(session: AsyncSession, tenant_id: UUID, prefix: str, key_ha
 
 async def list_keys(session: AsyncSession, tenant_id: UUID) -> Sequence[RowMapping]:
     statement = select(
-        ApiKey.id, ApiKey.key_prefix.label("prefix"), ApiKey.label,
+        ApiKey.id, ApiKey.key_prefix.label("prefix"), ApiKey.label, ApiKey.created_at, ApiKey.last_used_at, ApiKey.revoked_at,
         case((ApiKey.revoked_at.is_(None), "active"), else_="revoked").label("status"),
     ).where(ApiKey.tenant_id == tenant_id).order_by(ApiKey.id)
     return (await session.execute(statement)).mappings().all()

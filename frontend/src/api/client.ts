@@ -10,7 +10,7 @@ export async function request<T>(path: string, signal: AbortSignal, options: Req
     ...options, signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
   });
   const data = await response.json().catch(() => null);
-  if (response.status !== expected || data == null) {
+  if (response.status !== expected || (expected !== 204 && data == null)) {
     throw new ApiError(response.status, data?.error?.code ?? 'unexpected_response', response.headers.get('Retry-After'));
   }
   return data as T;

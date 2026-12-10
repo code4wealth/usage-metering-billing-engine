@@ -35,7 +35,7 @@ def _alembic_sql(monkeypatch, direction: str) -> str:
         if direction == "up":
             command.upgrade(cfg, "head", sql=True)
         else:
-            command.downgrade(cfg, "0003_receipt_payments:base", sql=True)
+            command.downgrade(cfg, "0004_audit_metadata:base", sql=True)
     return buffer.getvalue()
 
 

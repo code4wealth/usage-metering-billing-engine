@@ -36,7 +36,7 @@ export function DashboardTime({ format, end }: { format: 'utc' | 'short' | 'full
 
 interface ShellProps {
   page: WorkspacePage; workspace: Workspace | null; report: DashboardReport | null; mode: ApiMode;
-  onModeChange: (mode: ApiMode) => void; modeLocked: boolean; busy: boolean; onUpgrade: () => void; children: ReactNode;
+  onModeChange: (mode: ApiMode) => void; modeLocked: boolean; busy: boolean; onUpgrade: () => void; onResolve: () => void; controls?: ReactNode; children: ReactNode;
 }
 
 function Rail({ page, workspace, report, onUpgrade, busy, onClose }: Pick<ShellProps, 'page' | 'workspace' | 'report' | 'onUpgrade' | 'busy'> & { onClose?: () => void }) {
@@ -86,17 +86,17 @@ export function DashboardShell(props: ShellProps) {
     {menu && <MobileNav onClose={() => setMenu(false)}><Rail {...props} onClose={() => setMenu(false)} /></MobileNav>}
     <div className="dashboard-main">
       <header className="dash-topbar"><div className="breadcrumbs"><button className="nav-toggle icon-action" aria-label="Open workspace navigation" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={19} /></button>
-        <span>Workspace</span><ChevronRight size={13} /><strong>{workspacePages[page].label}</strong></div>
+        <span>{['keys', 'ledger', 'billing'].includes(page) ? 'Management' : 'Workspace'}</span><ChevronRight size={13} /><strong>{workspacePages[page].label}</strong></div>
         <div className="topbar-tools"><div className="period-tools"><span className="utc-clock"><Clock3 size={13} /><DashboardTime format="utc" /></span>
           <span className="period-pill" title="UTC billing period. The end date is exclusive."><CalendarDays size={13} />Period: {period.period_start} → {period.period_end} UTC<span className="sr-only"> (end exclusive)</span></span></div>
           <a className="dash-button primary" href={workspaceHref('playground')}>Simulate Request <ArrowRight size={15} /></a></div>
       </header>
       <main className="dashboard-body wrap" id="workspace-content" ref={content} tabIndex={-1}>
         {billingPaused(status) && <div className="billing-banner" data-status={status} role="alert"><ShieldAlert size={19} /><div><strong>402 <code>billing_{status}</code></strong>
-          <p>Metered <code>/v1/*</code> endpoints are paused due to a payment issue. Read-only reports remain active—resolve payment in <a href={workspaceHref('billing')}>Plans &amp; Billing</a>.</p></div></div>}
+          <p>Metering is paused. Reports remain available in <a href={workspaceHref('billing')}>Plans &amp; Billing</a>.</p></div><button className="dash-button secondary" onClick={props.onResolve} disabled={busy}>Resolve Payment in Stripe →</button></div>}
         <div className="dashboard-heading"><div><p className="eyebrow"><span aria-hidden="true" />{page === 'dashboard' ? 'Metering console' : 'Tenant workspace'}</p>
-          <h1>{page === 'dashboard' ? 'Usage overview' : workspacePages[page].label}</h1></div>
-          <ModeSelect mode={mode} disabled={props.modeLocked || busy} onChange={props.onModeChange} /></div>
+          <h1>{page === 'dashboard' ? 'Usage overview' : page === 'playground' ? 'Metering & Idempotency Playground' : page === 'ledger' ? 'Immutable Usage & Cost Audit Trail' : workspacePages[page].label}</h1></div>
+          <div className="workspace-switches"><ModeSelect mode={mode} disabled={props.modeLocked || busy} onChange={props.onModeChange} />{props.controls}</div></div>
         {props.children}
       </main>
     </div>

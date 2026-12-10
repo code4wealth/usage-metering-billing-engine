@@ -32,7 +32,7 @@ def test_upgrade_head_creates_every_documented_table(migrated: None, sync_engine
 
 
 def test_upgrade_head_stamps_latest_revision(migrated: None, sync_engine: sa.Engine) -> None:
-    assert _stamped_revision(sync_engine) == "0003_receipt_payments"
+    assert _stamped_revision(sync_engine) == "0004_audit_metadata"
 
 
 def test_live_schema_matches_the_models(migrated: None, sync_engine: sa.Engine) -> None:
@@ -237,7 +237,7 @@ def test_downgrade_base_drops_everything_it_created(
     migrated: None, alembic_cfg: Config, sync_engine: sa.Engine
 ) -> None:
     cfg = alembic_cfg
-    assert _stamped_revision(sync_engine) == "0003_receipt_payments"
+    assert _stamped_revision(sync_engine) == "0004_audit_metadata"
 
     command.downgrade(cfg, "base")
 

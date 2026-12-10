@@ -23,12 +23,15 @@ notice a `VARCHAR(10)` → `TEXT` change and a default added to a model.
     # `alembic downgrade base --sql` fails with
     # "downgrade with --sql requires <fromrev>:<torev>".
     alembic upgrade head --sql
-    alembic downgrade 0003_receipt_payments:base --sql
+    alembic downgrade 0004_audit_metadata:base --sql
 
 Applied baseline `0001_initial_schema` is unchanged. `0002_flat_statements` keeps
 historical totals and links individual Stripe receipts. `0003_receipt_payments`
 identifies actual payment allocations within each receipt. Downgrades refuse
 amounts, receipts and allocation identities the older schema cannot represent.
+`0004_audit_metadata` adds nullable issuance times to keys and nullable pricing
+rates to ledger rows, without updating historical data. Downgrading this revision
+removes those metadata columns.
 
 ## Running the migration tests
 

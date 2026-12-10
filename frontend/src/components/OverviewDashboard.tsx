@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Activity, ArrowRight, ArrowUpRight, Blocks, Check, Clock3, Coins, Copy, KeyRound, Layers, List, Play, Radio, ShieldCheck, Terminal } from 'lucide-react';
-import { billingPaused, dollars, integer, maskedPrefix, percent, percentLabel, planName, quotaTone } from '../api/overview';
+import { billingPaused, dollars, integer, maskedPrefix, percent, percentLabel, planName, quotaTone, spotlightKey } from '../api/overview';
 import type { DashboardReport, LedgerEntry, Workspace } from '../api/overview';
 import { DashboardTime, workspaceHref } from './DashboardShell';
 
@@ -71,9 +71,7 @@ export function OverviewDashboard({ report, workspace, keyPrefix, busy, onSimula
   const plan = planName(subscription.plan), days = usage.last_seven_days;
   const calls = percent(usage.api_calls_used, usage.api_calls_limit), tokens = percent(usage.tokens_used, usage.tokens_limit);
   const cost = billing.base_fee_micro_usd + billing.usage_cost_micro_usd;
-  const root = workspace.rootPrefix ?? (report.keys.length === 1 ? report.keys[0].prefix : undefined);
-  const activeRoot = report.keys.find((key) => key.prefix === root && key.status === 'active');
-  const activeKey = activeRoot ?? report.keys.find((key) => key.prefix === keyPrefix && key.status === 'active');
+  const { key: activeKey, isRoot: activeRoot } = spotlightKey(report.keys, workspace.rootPrefix, keyPrefix);
   const reduced = useReducedMotion();
   const row = { hidden: { opacity: reduced ? 1 : 0, y: reduced ? 0 : 8 }, visible: { opacity: 1, y: 0, transition: { duration: reduced ? 0 : .24 } } };
   return <motion.div className="overview-grid" initial="hidden" animate="visible" variants={{ visible: { transition: { staggerChildren: reduced ? 0 : .04 } } }}>

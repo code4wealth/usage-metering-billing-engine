@@ -33,6 +33,9 @@ async def test_checkout_subscription_and_paginated_payments(settings):
                 result = {"object": "checkout.session", "id": "cs_test_owner", "url": "https://checkout.example.test/one"}
             elif path == "/v1/subscriptions/sub_test_owner":
                 result = {"object": "subscription", "id": "sub_test_owner", "status": "active"}
+            elif path == "/v1/billing_portal/sessions":
+                assert parse_qs(post_data)['customer'] == ['cus_test_owner']
+                result = {'object': 'billing_portal.session', 'id': 'bps_dummy', 'url': 'https://billing.example.test/owner'}
             else:
                 assert path == "/v1/invoice_payments"
                 query = parse_qs(urlsplit(url).query)
@@ -49,3 +52,4 @@ async def test_checkout_subscription_and_paginated_payments(settings):
     assert (await gateway.subscription("sub_test_owner"))["status"] == "active"
     assert [p["id"] for p in await gateway.paid_parts("in_test_owner")] == ["inpay_one", "inpay_two"]
     assert seen == ["/v1/checkout/sessions", "/v1/subscriptions/sub_test_owner", "/v1/invoice_payments", "/v1/invoice_payments"]
+    assert await gateway.portal('cus_test_owner') == 'https://billing.example.test/owner'

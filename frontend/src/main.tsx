@@ -10,6 +10,7 @@ import type { WorkspacePage } from './components/DashboardShell';
 import type { Workspace } from './api/overview';
 import './styles.css';
 import './dashboard.css';
+import './workspace.css';
 
 function subscribe(listener: () => void) {
   window.addEventListener('hashchange', listener);

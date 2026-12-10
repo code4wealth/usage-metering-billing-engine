@@ -18,7 +18,7 @@ async def monthly_statement(session: AsyncSession, tenant_id: UUID, at: datetime
     selected = await billing.period_plan(session, tenant_id, start, end)
     if selected is None:
         return None
-    subscription_id, fee = selected
+    subscription_id, fee, _ = selected
     cost = await usage.cost_sum(session, tenant_id, start, end)
     return await billing.statement(session, tenant_id, subscription_id, start.date(), end.date(), fee, cost)
 

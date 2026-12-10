@@ -9,7 +9,7 @@ FastAPI and PostgreSQL track API calls and tokens per tenant. A successful reque
 
 Usage is priced at USD 2.50 per million input tokens and USD 10 per million output tokens. This cost is informational. Each Stripe invoice and its actual payments are listed separately under the statement. A tenant who cancels and rejoins can have two Stripe charges and one USD 49 statement.
 
-**Status:** Phases 1–4 owner-verified. Phases 5–15 are implemented and await owner acceptance. See the [backend verification](docs/PROGRESS.md#local-verification) and [dashboard results](docs/PROGRESS.md#screen-2--overview-and-quota-usage).
+**Status:** Phases 1–4 owner-verified. Phases 5–15 are implemented and await owner acceptance. See the [backend verification](docs/PROGRESS.md#local-verification) and [Screens 3–6 results](docs/PROGRESS.md#screens-36--simulator-ledger-keys-and-billing).
 
 ## Preview tenant onboarding (Screen 1)
 
@@ -32,7 +32,7 @@ From `frontend`, `npm run build` type-checks and produces `dist/`. To run browse
 
 ## Preview the quota dashboard (Screen 2)
 
-Start the frontend as above and open [the overview](http://127.0.0.1:5173/#/dashboard). A direct visit in **Mock API** opens Acme Labs. Use **Preview State** in the lower-right corner to switch between Healthy 64%, Warning 84%, 429 Exhausted and 402 Past Due. These are isolated fixtures: switching resets the demo ledger and has no effect on a registered workspace. **Run 500-Token Test Call** adds one request to the current fixture, or displays the billing/quota error without changing the ledger. The mock never contacts Stripe.
+Start the frontend as above and open [the overview](http://127.0.0.1:5173/#/dashboard). A direct visit in **Mock API** opens Acme Labs. **Preview State** beside the API mode selects Healthy 64%, Warning 84%, 2 calls left, 429 Exhausted, or 402 Past Due. Each fixture keeps its own changes until you leave the shell or reload. **Run 500-Token Test Call** adds one request to the selected fixture, or displays the billing/quota error without changing the ledger. Registered tenants have their own workspace.
 
 To see a real tenant, select **FastAPI** and enter a saved key, or follow **Go to Quota Dashboard** after onboarding. Use the current backend build from the [isolated startup recipe](#run-a-fresh-local-instance-powershell). The same shell serves Overview, API Simulator, Usage Ledger, API Keys and Plans & Billing. Re-entering a key connects it in memory for that shell. **Disconnect key**, leaving the shell, or reloading releases it. The dashboard can then be opened again with a saved key. Neither browser storage nor URLs contain credentials.
 
@@ -41,6 +41,17 @@ The segmented meters use the actual monthly counters. The cost card adds the sta
 Only active public prefixes from `GET /api-keys` are displayed on Overview. Onboarding identifies its root prefix. When connecting directly to an existing multi-key account, the API does not identify the original key; the strip labels the authenticated prefix **Connected API key** instead.
 
 For the visual checks, run `npx skills@1.10.1 install --frozen-lockfile` from the repository root to restore the pinned [Taste skill](https://github.com/Leonxlnx/taste-skill). The app builds and runs independently of that tool.
+
+## Simulator, ledger, keys and billing (Screens 3–6)
+
+| Workspace page | What to try |
+|---|---|
+| [API Simulator](http://127.0.0.1:5173/#/playground) | Send a normal call, replay it, then reuse its key with a different payload. Compare the headers, counter changes and pipeline stop. With **2 calls left**, fire five distinct keys: two commit. In a healthy fixture, five simultaneous calls with one fresh shared key commit once and replay four times. |
+| [Usage Ledger](http://127.0.0.1:5173/#/ledger) | Select a UTC day on the heatmap or search a request/idempotency prefix with `Ctrl+K` / `⌘K`. Open **Proof** for stored rates and exact arithmetic. JSON and CSV export every matching row, including pages not yet loaded. |
+| [API Keys](http://127.0.0.1:5173/#/keys) | Create a labeled key, save it at the one-time reveal, and use **Pasted test key** in the simulator. Revoke it by UUID; the same credential now receives `401 invalid_api_key`. Profile edits update the shell. |
+| [Plans & Billing](http://127.0.0.1:5173/#/billing) | Compare the quota month with the Stripe period, then inspect the statement and receipt JSON. In mock mode, apply Checkout, failed payment, paid invoice and cancellation events. In FastAPI mode, follow the returned Checkout or portal link; signed events update the entitlement. |
+
+The simulator, quota overview and statements read the same tenant state. Session runs contain only masked credential labels. A response lost after sending can be retried with its original key and payload; once success is known, **Refresh reports** retries only reads. The statement's **audit total** is base fee plus usage. The assessment follows the flat-fee rule, while Stripe amounts billed, paid and individual payments are shown separately.
 
 ## Run a fresh local instance (PowerShell)
 
