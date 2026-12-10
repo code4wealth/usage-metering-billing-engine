@@ -1,0 +1,7 @@
+[
+  { "check": "placeholder", "target": "pre.code-lines", "reason": "The brief specifies dev@acme.example as sample input. This JSON example is labeled EXAMPLE and is replaced by the typed request; it is not a visitor contact." },
+  { "check": "hero-enter", "target": "section.screen-shell", "reason": "The React frame enters using Framer Motion and respects reduced motion; no head script or second entrance is needed." },
+  { "check": "moment-none", "target": "(the page)", "reason": "The brief requires a persistent application frame: onboarding advances on key backup, and the dashboard animates the actual quota change after a request. A separate scroll sequence would split the controls from their data." },
+  { "check": "container-edges", "target": "h1#step-title", "reason": "The title aligns with the brand, inputs, actions and footer inside the white pane. The frame border is not the content edge in this split-screen form." },
+  { "check": "hero-fold", "target": "section.screen-shell.hero", "reason": "Below tablet width the interactive form and complete live terminal stack and scroll as one frame; forcing a marketing hero's one-screen height would clip usable controls." }
+]

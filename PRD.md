@@ -4,11 +4,11 @@
 | | |
 |---|---|
 | Version | 0.2 (Draft; research-brief findings applied; see `docs/DECISIONS.md`) |
-| Status | Phase 0: Planning. Nothing below is implemented yet. |
+| Status | Phases 1–4 owner-verified. Phases 5–15 implemented locally; final acceptance and Phase 0 scope sign-off remain with the owner. |
 | Payment provider | Stripe (test mode) with Stripe CLI, taken from the project's locked capstone requirements |
 
 > Status labels used everywhere: **Planned** (designed, no code) → **Implemented** (code exists) → **Tested** (automated tests pass and owner verified).
-> Every requirement below is currently **Planned**.
+> See [verification results](docs/PROGRESS.md#local-verification) for automated and live database evidence. The Stripe test purchase is owner-run.
 
 ---
 
@@ -58,9 +58,9 @@ Python 3.12, FastAPI, Pydantic v2, PostgreSQL 16, SQLAlchemy 2.0, Alembic, Docke
 | Plan | Calls / month | Tokens / month | Price |
 |---|---|---|---|
 | Free | 1,000 | 100,000 | None |
-| Pro | 50,000 | 5,000,000 | **Configurable** (`PRO_PRICE_MICRO_USD`, plus Stripe Price ID in env). No default invented. |
+| Pro | 50,000 | 5,000,000 | **USD 49** (`PRO_PRICE_MICRO_USD=49000000`), using the owner's configured Stripe test price (D-21). |
 
-Billing period: UTC calendar month.
+Quotas and statements use the UTC calendar month. Stripe renewals keep their own dates. Usage cost is informational: USD 2.50 per million input tokens and USD 10 per million output tokens.
 
 ### 4.3 Authentication
 - API key via `X-API-Key`
@@ -90,7 +90,7 @@ IDs are stable; reference them in commits and tests.
 ### Tenants and keys
 - **FR-1** Register a tenant (name, email). Auto-create Free subscription. Return first API key once.
 - **FR-2** Tenant can fetch/update **own** profile only.
-- **FR-3** Create additional API keys; list keys (prefix only); revoke a key.
+- **FR-3** Create optionally labeled keys; list public UUID, prefix, label and status; revoke by UUID (D-23).
 - **FR-4** Revoked/unknown/missing key → 401.
 
 ### Plans and subscriptions
@@ -116,7 +116,7 @@ IDs are stable; reference them in commits and tests.
 - **FR-18** Cost computed with integer math from configurable per-million-token rates (input and output separately).
 - **FR-19** Rounding: half-up to whole micro-dollar, done once per usage record.
 - **FR-20** Period-end job (APScheduler, UTC, `coalesce=True`, `max_instances=1`, `misfire_grace_time=3600`) closes the previous month and inserts one invoice per tenant-period idempotently.
-- **FR-21** Invoices/payments mirror Stripe state via webhooks.
+- **FR-21** Preserve individual Stripe invoices and actual payments beneath the single monthly statement. New statements charge the flat fee only; historical amounts remain unchanged (D-22).
 
 ### Webhooks (Stripe)
 - **FR-22** `POST /webhooks/stripe` verifies `Stripe-Signature` on the raw body.
@@ -165,10 +165,10 @@ Modular monolith: FastAPI app, service layer, repository layer, PostgreSQL. Deta
 | 404 | Not found or other tenant's resource | `not_found` |
 | 409 | Email already registered (`POST /tenants`), or tenant already on Pro (`POST /subscriptions`). `idempotency_in_progress` is reserved and not emitted in v1 (P-7) | `email_taken` / `already_subscribed` |
 | 422 | Invalid body, or key reused with different body | `validation_error` / `idempotency_key_reuse` |
-| 429 | Calls exhausted / tokens exhausted | `quota_calls_exceeded` / `quota_tokens_exceeded` |
+| 429 | Monthly calls/tokens exhausted, or per-minute request limit reached | `quota_calls_exceeded` / `quota_tokens_exceeded` / `rate_limited` |
 
 Rules:
-- **402 means "billing problem, fix payment"**. **429 means "quota used up, wait or upgrade"**. They are never interchangeable.
+- **402** means the subscription has a payment problem. **429** identifies a monthly quota or per-minute request limit in `error.code`.
 - 402 applies only to **metered** endpoints (`/v1/*`). Read-only account endpoints (`/usage`, `/billing/*`, `/subscriptions/current`) stay accessible so a customer can see why they are blocked and pay.
 - Webhook endpoints never return 402.
 - `canceled` subscriptions fall back to Free limits (decision D-6).
@@ -181,7 +181,8 @@ Rules:
 | GET | /health, /health/ready | None | Liveness/readiness |
 | POST | /tenants | None (rate-limited) | Register tenant + first key |
 | GET/PATCH | /tenants/me | Key | Own profile |
-| POST/GET/DELETE | /api-keys | Key | Manage keys |
+| POST/GET | /api-keys | Key | Create/list keys |
+| DELETE | /api-keys/{id} | Key | Revoke an owned key by UUID |
 | GET | /plans | None | List plans |
 | POST | /subscriptions | Key | Start Pro checkout |
 | GET | /subscriptions/current | Key | Current subscription |
@@ -194,7 +195,7 @@ Note: `GET /tenants/{tenant_id}` from the starting spec becomes `/tenants/me` pl
 
 ## 11. Acceptance criteria
 
-All unchecked until the owner verifies with real test runs.
+Final product acceptance is recorded by the owner. Phase-level verifications, including the accepted tenant signup contract, are tracked separately in `docs/PROGRESS.md`.
 
 - [ ] 1. Tenant can be registered
 - [ ] 2. API key generated securely, shown once, stored hashed
@@ -222,7 +223,7 @@ All unchecked until the owner verifies with real test runs.
 | Double webhook delivery | Unique `stripe_event_id` + idempotent handlers |
 | Webhook arrives out of order | `event.created` has only 1-second resolution, so do not rely on it alone. Handlers are state-based; fetch live Subscription from Stripe (before the DB transaction) when ordering is ambiguous; enforce monotonic transitions in SQL |
 | Float money bugs | µ$ integers, lint/test guard against `float` in pricing |
-| Scope creep | Phase gates; owner confirmation required per phase |
+| Scope creep | Owner-defined phase scope; final local build covered by D-20 |
 | Month-end job silently skipped | APScheduler default `misfire_grace_time` is 1 s; set 3600 s + coalesce + idempotent invoice insert |
 | Per-record rounding drift | Accepted under D-2 (flat fee); invoice usage total is the sum of ledger rows so it always reconciles |
 | Late retry after idempotency TTL | No unique constraint on `usage_records.idempotency_key`; expired key = new request (P-8) |

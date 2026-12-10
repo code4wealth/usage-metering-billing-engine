@@ -27,6 +27,8 @@ Context: FlyRank internship follow-on capstone and TMU B.Tech (CSE, AI & ML) pro
 
 In LEARN and plain BUILD mode: one phase per session segment. Under D-17 batching: two named phases per batch. In every mode, never generate the whole app at once, and `docs/PROGRESS.md` stays **In Progress** until the owner says "verified".
 
+For the final local build only, the owner verified Phase 4 and authorized Phases 5–15 without intermediate sign-offs (D-20). Keep the owner’s environment and development data untouched. See `README.md` for isolated startup and the remaining owner Stripe test; use `migrations/README` for disposable database verification.
+
 ## 3. Locked stack
 
 Python 3.12 · FastAPI · Pydantic v2 + pydantic-settings · PostgreSQL 16 · SQLAlchemy 2.0 async (`AsyncSession`) + psycopg 3 · Alembic · APScheduler 3.x · Stripe SDK (test mode) + Stripe CLI · Docker Compose · Pytest (+ pytest-asyncio, httpx, pytest-cov). Adding a dependency: explain why, get a yes, log it.
@@ -34,6 +36,12 @@ Python 3.12 · FastAPI · Pydantic v2 + pydantic-settings · PostgreSQL 16 · SQ
 ## 4. Environment
 
 Windows 11, VS Code, PowerShell, Docker Desktop. Project root `D:\projects\usage-metering-billing-engine`. Free/open-source tools only. Never ask for or print real secrets; Stripe keys are **test mode only** and live in `.env` (git-ignored). The app must refuse a Stripe key that does not start with `sk_test_`.
+
+**Owner runs Windows; any async DB code must be Windows-safe. The sandbox is Linux and cannot catch this.** Windows' default `ProactorEventLoop` cannot drive psycopg 3 async, so (D-18):
+
+* every `asyncio.run`-style entry point (`migrations/env.py`, `scripts/`, later jobs) calls `app/db/event_loop.py::run_async`, never a bare `asyncio.run` — a test fails if one appears;
+* pytest-asyncio is configured through the `pytest_asyncio_loop_factories` hook in `tests/conftest.py` (overriding its `event_loop_policy` fixture is deprecated by the plugin);
+* uvicorn is started with `--loop asyncio:SelectorEventLoop`, because uvicorn passes **its own** loop factory to `asyncio.run` and its Windows default is `ProactorEventLoop` unless `--reload`/`--workers` is used. No policy set inside this project can reach it.
 
 ## 5. Invariants (never violate; each has a test)
 
@@ -69,17 +77,7 @@ Changing schema, status codes, plan limits, rounding, idempotency semantics, or 
 
 ## 8. Commands (PowerShell)
 
-```powershell
-cd D:\projects\usage-metering-billing-engine
-.\.venv\Scripts\Activate.ps1
-docker compose up -d db
-alembic upgrade head
-python scripts/seed_plans.py
-uvicorn app.main:app --reload
-pytest -q
-stripe listen --forward-to localhost:8000/webhooks/stripe
-```
-(Commands are Planned until the files they reference exist.)
+Use the [isolated Compose walkthrough](README.md#run-a-fresh-local-instance-powershell) for project startup and the [disposable PostgreSQL recipe](migrations/README) for tests. Both run from `D:\projects\usage-metering-billing-engine`. Activate `.\.venv\Scripts\Activate.ps1` for host Python commands. If running the host API against a separately configured database, use `uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop` (D-18).
 
 ## 9. Where to find things
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import TIMESTAMPTZ, UUID_TYPE, Base, new_uuid
@@ -45,3 +45,6 @@ class Subscription(Base):
     stripe_subscription_id: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
     current_period_start: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
     current_period_end: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    # Entitlement lifetime is independent of the latest Stripe renewal period.
+    started_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=func.now())
+    ended_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)

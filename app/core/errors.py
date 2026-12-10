@@ -53,11 +53,12 @@ class AppError(Exception):
     Services raise this; routers never build error bodies (I12).
     """
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(self, status_code: int, code: str, message: str, *, headers: dict[str, str] | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = headers or {}
 
 
 def envelope(code: str, message: str, request_id: str) -> dict[str, dict[str, str]]:
@@ -70,9 +71,11 @@ def _request_id(request: Request) -> str:
 
 
 def _json(status_code: int, code: str, message: str, request: Request) -> JSONResponse:
+    request_id = _request_id(request)
     return JSONResponse(
         status_code=status_code,
-        content=envelope(code, message, _request_id(request)),
+        content=envelope(code, message, request_id),
+        headers={"X-Request-ID": request_id} if request_id != NO_REQUEST_ID else None,
     )
 
 
@@ -81,21 +84,18 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError) -> JSONResponse:
-        return _json(exc.status_code, exc.code, exc.message, request)
+        if exc.status_code in (402, 429):
+            logger.info("request rejected", extra={"code": exc.code, "tenant_id": getattr(request.state, "tenant_id", None)})
+        response = _json(exc.status_code, exc.code, exc.message, request)
+        response.headers.update(exc.headers)
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
-        """422 in the envelope. The client is told *where* the request is wrong,
-        never what it contained.
-
-        `exc.errors()` carries an "input" key holding the submitted value, which
-        for POST /tenants or POST /api-keys can be a secret. It is dropped from
-        both the response and the log line (invariant I11).
-        """
-        locations = [
-            {key: value for key, value in error.items() if key != "input"}
-            for error in exc.errors()
-        ]
+        """Return 422 without echoing or logging the submitted values (I11)."""
+        # Validator messages/context and unknown JSON field names can contain
+        # the caller's email or key. Only record the source and validator type.
+        locations = [{"loc": error["loc"][:1], "type": error["type"]} for error in exc.errors()]
         logger.warning("request validation failed", extra={"errors": locations})
         return _json(422, VALIDATION_ERROR, "Request body or parameters are invalid", request)
 
@@ -107,6 +107,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
-        # Stack trace goes to the log only; the client gets a bare 500 (I11).
-        logger.exception("unhandled error", exc_info=exc)
+        # A driver exception can include a tenant's email even with SQL bind
+        # parameters hidden. Keep the exception type, never its message.
+        logger.error("unhandled error", extra={"error": type(exc).__name__})
         return _json(500, INTERNAL_ERROR, "Internal server error", request)

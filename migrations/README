@@ -1,6 +1,6 @@
 # Alembic migrations
 
-Async setup for `postgresql+psycopg://` (psycopg 3). The URL comes from the
+Async setup for `postgresql+psycopg://` (psycopg 3). The CLI takes its URL from the
 `DATABASE_URL` environment variable, falling back to `Settings().database_url`,
 so **no credentials live in `alembic.ini`** (decision Q19).
 
@@ -15,7 +15,7 @@ notice a `VARCHAR(10)` → `TEXT` change and a default added to a model.
     # apply every revision
     alembic upgrade head
 
-    # roll the schema back to nothing
+    # roll back only after pointing DATABASE_URL at the intended disposable database
     alembic downgrade base
 
     # review the SQL without touching the database.
@@ -23,7 +23,55 @@ notice a `VARCHAR(10)` → `TEXT` change and a default added to a model.
     # `alembic downgrade base --sql` fails with
     # "downgrade with --sql requires <fromrev>:<torev>".
     alembic upgrade head --sql
-    alembic downgrade 0001_initial_schema:base --sql
+    alembic downgrade 0003_receipt_payments:base --sql
+
+Applied baseline `0001_initial_schema` is unchanged. `0002_flat_statements` keeps
+historical totals and links individual Stripe receipts. `0003_receipt_payments`
+identifies actual payment allocations within each receipt. Downgrades refuse
+amounts, receipts and allocation identities the older schema cannot represent.
+
+## Running the migration tests
+
+`pytest tests/integration` upgrades and downgrades the database itself. For
+verification, set `TEST_DATABASE_URL` to the fresh PostgreSQL 16 container in
+the recipe below. The database must already exist. The fixture passes this URL
+to Alembic via `Config.attributes["database_url"]`, checks `current_database()`,
+and requires an empty application schema. For compatibility, omitting the test
+URL selects `metering_test` on the configured server; the isolated recipe does
+not use that fallback.
+
+    python -m pytest tests/unit/test_migration_target.py -q   # no database needed
+    python -m pytest tests/integration -q -rs                 # disposable database
+
+`TEST_DATABASE_URL` is a pytest setting. For a separate CLI migration or seed run
+against that same disposable database, set `DATABASE_URL` in that shell as well.
+
+### Repeat the tests on a fresh PostgreSQL 16 container (PowerShell)
+
+Run from the project root with `.venv` active and the pinned requirements installed.
+This uses an unused loopback port and the database logging options from Compose.
+
+```powershell
+$dbArgs = (docker compose --env-file .env.example config --no-interpolate --format json | ConvertFrom-Json).services.db.command
+$previousUrl = $env:TEST_DATABASE_URL
+$id = docker run -d --rm --tmpfs /var/lib/postgresql/data -p 127.0.0.1::5432 -e POSTGRES_DB=metering_test -e POSTGRES_PASSWORD=disposable_test postgres:16-alpine @dbArgs
+if ($LASTEXITCODE -ne 0) { throw 'Temporary PostgreSQL startup failed.' }
+try {
+    for ($i = 0; $i -lt 30; $i++) {
+        docker exec $id pg_isready -q -h 127.0.0.1 -U postgres -d metering_test
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Seconds 1
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Temporary PostgreSQL did not become ready.' }
+    $port = (docker port $id 5432/tcp).Split(':')[-1]
+    $env:TEST_DATABASE_URL = "postgresql+psycopg://postgres:disposable_test@127.0.0.1:${port}/metering_test"
+    python -m pytest -q -rs --cov=app.services --cov-report=term-missing --cov-fail-under=80
+    if ($LASTEXITCODE -ne 0) { throw 'Pytest failed.' }
+} finally {
+    $env:TEST_DATABASE_URL = $previousUrl
+    docker stop $id | Out-Null
+}
+```
 
 ## Rules
 

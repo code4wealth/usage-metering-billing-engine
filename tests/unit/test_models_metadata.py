@@ -40,6 +40,7 @@ EXPECTED_TABLES = {
     "usage_records",
     "idempotency_records",
     "invoices",
+    "provider_invoices",
     "payments",
     "webhook_events",
 }
@@ -53,11 +54,13 @@ MONEY_COLUMNS = {
     "invoices.base_fee_micro_usd",
     "invoices.total_micro_usd",
     "payments.amount_micro_usd",
+    "provider_invoices.amount_due_micro_usd",
+    "provider_invoices.amount_paid_micro_usd",
 }
 
 
-def test_exactly_the_ten_documented_tables_are_mapped() -> None:
-    assert len(ALL_MODELS) == 10
+def test_exactly_the_documented_tables_are_mapped() -> None:
+    assert len(ALL_MODELS) == 11
     assert set(Base.metadata.tables) == EXPECTED_TABLES
 
 
@@ -201,7 +204,7 @@ def test_check_constraints_from_database_md() -> None:
         }
 
     assert "ck_usage_records_total_tokens_matches_parts" in names("usage_records")
-    assert "ck_invoices_total_is_usage_plus_base" in names("invoices")
+    assert "ck_invoices_total_matches_pricing" in names("invoices")
     assert "ck_subscriptions_status_valid" in names("subscriptions")
     assert "ck_plans_limits_non_negative" in names("plans")
     assert "ck_webhook_events_status_valid" in names("webhook_events")

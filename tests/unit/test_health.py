@@ -52,7 +52,9 @@ async def test_openapi_lists_both_health_paths(client) -> None:
     assert {"/health", "/health/ready"} <= set(response.json()["paths"])
 
 
-async def test_lifespan_builds_a_real_engine_and_reports_unreachable(make_settings) -> None:
+async def test_lifespan_builds_a_real_engine_and_reports_unreachable(
+    make_settings, caplog, capsys
+) -> None:
     """End-to-end startup without a database: the lifespan must build the engine,
     `/health/ready` must answer 503 `unreachable` (not 200, not a crash), and
     shutdown must dispose it. Port 54329 is used because nothing listens there on
@@ -78,6 +80,26 @@ async def test_lifespan_builds_a_real_engine_and_reports_unreachable(make_settin
         assert ready.status_code == 503
         assert ready.json() == {"status": "unavailable", "database": "unreachable"}
         engine = app.state.engine
+
+    # D-18: on a Proactor loop psycopg raises InterfaceError before it ever
+    # dials, so a 503 "unreachable" would really mean "wrong event loop". The
+    # ping logs the exception *type* (never the driver message, which can carry
+    # the DSN - I11), so the two causes are tellable apart in the log.
+    pings = [r for r in caplog.records if r.getMessage() == "readiness ping failed"]
+    assert pings, "the readiness failure must be logged with its reason"
+    assert pings[0].levelname == "WARNING"
+    assert pings[0].error != "InterfaceError", "psycopg cannot use this event loop (D-18)"
+    assert pings[0].error == "OperationalError", "a closed port must look like a down database"
+
+    # The JSON line is what an operator actually reads: request_id comes from the
+    # middleware's ContextVar, and the DSN password must never appear (I11).
+    import json
+
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    logged = [entry for entry in lines if entry["message"] == "readiness ping failed"]
+    assert logged and logged[0]["request_id"] != "-", "the ping ran inside a request"
+    assert logged[0]["error"] == "OperationalError"
+    assert "test_dummy" not in json.dumps(lines)
 
     # dispose() empties the pool: no connection may stay open after shutdown.
     status = engine.sync_engine.pool.status()

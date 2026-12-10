@@ -4,10 +4,10 @@ digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nod
  b [label="One transaction: INSERT tenant,\nFree subscription (current UTC month),\napi_key (hash only)"];
  c [label="201: tenant_id + plaintext api_key (shown once)", fillcolor="#DDEFD9"];
  d [label="Customer calls /v1/usage/simulate on Free limits\n(1,000 calls / 100,000 tokens)"];
- e [label="POST /subscriptions (X-API-Key)\nserver creates Stripe Checkout Session\n(STRIPE_PRO_PRICE_ID, customer = tenant)"];
+ e [label="POST /subscriptions (X-API-Key)\nServer uses configured test price and redirects\nCheckout metadata binds tenant and Free enrollment"];
  f [label="Customer pays on Stripe-hosted page (test card)"];
  g [label="Stripe -> POST /webhooks/stripe\ncheckout.session.completed / invoice.paid"];
- h [label="Handler: subscription -> Pro / active,\nstore stripe_subscription_id and period", fillcolor="#FFF1CC"];
+ h [label="Verify signature and reconcile Stripe subscription\nClose Free entitlement; link Pro subscription and period", fillcolor="#FFF1CC"];
  i [label="Pro limits apply immediately\n(50,000 calls / 5,000,000 tokens)", fillcolor="#DDEFD9"];
  a -> b -> c -> d -> e -> f -> g -> h -> i;
 }

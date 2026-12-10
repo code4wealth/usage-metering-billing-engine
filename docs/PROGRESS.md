@@ -6,21 +6,73 @@ A task is marked complete only after the owner verifies it.
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Understanding and planning | In Progress (pack v0.2 with spec and diagrams; D-11..D-16 accepted by owner; owner read-through and scope confirmation still open) |
-| 1 | Development environment | **Completed** — owner said "Phase 1 verified". Steps 1.1–1.6 verified from owner-pasted output; commits `a7168f2` (pinned `requirements.txt` + `docker-compose.yml`) and `144e129` (app/tests/scripts skeleton) are on `origin/main`. One gap recorded honestly: the 10-package import check was never pasted, only `ast.parse` syntax validation |
-| 2 | FastAPI fundamentals | In Progress — Batch A (D-17) code and tests written; agent-run in the sandbox `.venv`: `62 passed, 8 skipped` (the skips are the Postgres-only integration tests). Owner's Windows re-run pending |
-| 3 | Database integration | In Progress — 10 models, async engine/session, hand-written revision `0001_initial_schema`, `scripts/seed_plans.py`; verified offline (DDL render, alembic `--sql` up and down, migration≡models diff). Owner-run items 3.10/3.11 pending |
-| 4 | Tenant management | Not Started |
-| 5 | API key authentication | Not Started |
-| 6 | Subscription management | Not Started |
-| 7 | Usage metering | Not Started |
-| 8 | Quota enforcement | Not Started |
-| 9 | Idempotency | Not Started |
-| 10 | Pricing and billing | Not Started |
-| 11 | Webhook integration | Not Started |
-| 12 | Usage reporting | Not Started |
-| 13 | Automated testing | Not Started |
-| 14 | Dockerization | Not Started |
-| 15 | Documentation | Not Started |
+| 1 | Development environment | **Completed** — owner verified; the subsequent 10-package import check is recorded below. |
+| 2 | FastAPI fundamentals | **Completed** — owner accepted the Windows results after D-18. |
+| 3 | Database integration | **Completed** — owner accepted the `101 passed` Windows run, including all 8 live migration tests on disposable PostgreSQL 16.16. CLI and seeder evidence is below. |
+| 4 | Tenant management | **Completed** — owner verified the Phase 4 Windows run. |
+| 5 | API key authentication | In Progress — labeled keys, UUID revocation, per-key rate limits; local checks passed. |
+| 6 | Subscription management | In Progress — plans, current entitlement, hosted Checkout and 402 gate; local checks passed. |
+| 7 | Usage metering | In Progress — integer pricing and append-only metering; local checks passed. |
+| 8 | Quota enforcement | In Progress — UTC call/token limits and concurrent reservation; local checks passed. |
+| 9 | Idempotency | In Progress — blocking replay, expiry and rollback; local checks passed. |
+| 10 | Pricing and billing | In Progress — forward migrations, flat statements, close and purge jobs; local checks passed. |
+| 11 | Webhook integration | In Progress — signed test events, durable retries and actual provider receipts verified locally; owner test purchase outstanding. |
+| 12 | Usage reporting | In Progress — tenant-scoped balances, usage history and billing reports; local checks passed. |
+| 13 | Automated testing | In Progress — full suite and services coverage gate passed locally. |
+| 14 | Dockerization | In Progress — isolated Compose API and PostgreSQL verified over HTTP. |
+| 15 | Documentation | In Progress — startup, API, schema, migration, limitations and owner acceptance instructions available. |
+
+Phases 5–15 are implemented and await final owner acceptance as one delivery (D-20).
+
+### Screen 1 — tenant onboarding (In Progress; awaiting owner verification)
+
+The [React onboarding preview](../README.md#preview-tenant-onboarding-screen-1) includes registration, one-time key reveal, the Free quota launchpad, and a mock/live API selector. The named components are in `frontend/src/components/`; the FastAPI adapter, in-memory mock and wire types are in `frontend/src/api/`. React, TypeScript, Tailwind, Lucide and Framer Motion form the owner-requested UI stack, with Vite for serving/building, locally bundled Inter/JetBrains Mono, and Playwright for the one-time-key and browser-layout regressions. Versions are pinned in `frontend/package-lock.json`.
+
+`npm run build` passed. `npm test -- --workers=1 --reporter=list` with Chrome and the opt-in disposable FastAPI/PostgreSQL 16.16 test: **11 passed (38.8s)**. The tests covered the signup payload and loading state, 409/422/429 feedback, clipboard denial, manual backup and correct masking in both panes. Continue removed the revealed key immediately, and restoring the document from Chrome’s back/forward cache returned to signup with no key. The playground and dashboard both worked with a re-entered key. Checkout rejected a key from another workspace; the valid redirect used an intercepted test page and did not contact Stripe.
+
+The actual curl and Python snippets copied from the live reveal produced the same request ID, **one call, 500 tokens, and 4,100 µ$**. Continuing then showed `$0.004100` accrued. Across the three steps, browser measurements found equal pane widths from 768 px up and a stable frame with no horizontal overflow at 320, 390, 768, 1024, and 1440 px. The final isolated database read `onboarding_verify|16.16|1|4100` (database, version, ledger rows, total µ$). The disposable containers, volumes, networks and verification images were removed; `/metering-db healthy restarts=0` afterward. The owner’s `.env` and development plan were untouched.
+
+**Visual check: `GATE: PASS`.** The five exceptions reflect this screen’s design: the required example email appears in labeled JSON; Framer Motion provides the entrance; the three-step interaction takes the place of a scroll sequence; headings align to the white pane’s content edge; and the terminal stacks below the form on phones. The remaining nonblocking findings concerned the button’s trailing arrow, first tab stop, social sharing metadata, organization autocomplete, and the terminal continuing below the mobile fold. On the production page, the performance check passed at 1440 and 390 px: zero broken requests and `0.000` layout shift at both widths, with 221.1 and 220.7 KiB transferred respectively.
+
+### Screen 2 — overview and quota usage
+
+**In Progress — awaiting owner verification.** [Open the four-state local preview](../README.md#preview-the-quota-dashboard-screen-2). The shared workspace shell connects the overview, simulator, ledger, keys and billing. A registered tenant re-enters a saved key; only its ID, name and root prefix pass from onboarding. The overview reads monthly counters, token splits, seven UTC days of usage, the configured fee and rate limit, and the latest five ledger rows.
+
+- **Browser and build:** `npm run build` passed. With Chrome and the disposable FastAPI backend, `npm test -- --workers=1 --reporter=list` reported **17 passed (1.3m)**. Coverage includes all four preview states, the 80% warning boundary, both monthly 429 codes, rate limiting, readable reports during 402, UTC year rollover, tenant identity, revoked-key handling and the Screen 1 one-time reveal. Retrying a lost write response produced one ledger entry; after an accepted write, retrying a failed report read issued no second write. At 320, 390, 768, 820, 1024 and 1440 px the ledger fitted its container; all six cells of a phone row were visible without sideways scrolling.
+- **Final phone regression:** at 320 px, hyphens in a generated key could wrap the reveal onto a third line and grow the frame by 11 px. The display now wraps the key at any character without changing its contents. A fixed hyphenated test key reproduced the failure before the change. After this fix and the dashboard touch-target adjustment, the production build and the full browser suite without the disposable backend passed: **14 passed (1.1m)**.
+- **Backend and Checkout:** the full PostgreSQL suite reported **158 passed, 2 skipped, 1 warning in 171.17s; 96.41% services coverage**. The new report test covers another tenant and the December/January boundary. A fresh tenant's 120-input / 380-output request produced one call, 500 tokens and **4,100 µ$ ($0.004100)** in both ledger and summary. Chrome followed an intercepted Checkout redirect. Separately, the real FastAPI `POST /subscriptions` and Stripe SDK, with a simulated provider transport, returned **201**, requested one session and left the tenant **Free / active**. The [owner's Stripe test purchase](../README.md#owner-check-stripe-test-purchase) is outstanding.
+- **Visual check: `GATE: OPEN 36 (rounds used up)`**, with 24 nonblocking warnings. The checker expects a full-screen marketing hero, one section per viewport, page-wide margins and editorial imagery. The single applicable waiver covers scroll-driven animation: this workspace keeps the request controls and their live results together. One concrete mobile finding remains: the fixed mock-state picker can overlap a ledger timestamp while scrolling. The separate performance check **passed** at 1440 and 390 px with zero broken requests; layout shift was `0.001` and `0.000` respectively.
+- **Cleanup:** removed the two `umeoverview6d39` containers, volume, network and verification image. No project resources remained. The existing `metering-db` reported `healthy`, `restarts=0`; the owner's `.env`, databases and existing USD 20 Pro row were untouched.
+
+<details>
+<summary>Open visual findings by check (36)</summary>
+
+| Area | Findings |
+|---|---|
+| Screen composition | `hero-fill` (1: KPIs visible on load), `hero-screen` (2: heading and overview grid), `section-height` (1: refresh footer), `one-section` (1: title and data share the viewport), `one-heading` (1: activity heading). |
+| Alignment | `container-edges` (6: top bar, page heading, grid, React root, reset note, quick access), `row-lines` (2: gauges and quick access), `edge-left` (5: quota heading, calls gauge, both gauge titles, activity heading), `off-grid` (1: mobile UTC clock). |
+| Spacing and type | `flush` (4: desktop KPI/next panel and quota header; phone KPI/next panel and reset note), `section-gaps` (2: heading/grid and quick access/following section), `heading-scale` (2: KPI and gauge numbers). |
+| Content and controls | `cta` (2: page heading and activity panel), `button-styles` (1: upgrade, current route and simulate), `text-only` (1: activity table), `no-visual` (3: phone summary, quota and quick access), `nav-covers` (1: phone mock-state picker). |
+
+</details>
+
+## Local verification
+
+Windows 11, project Python 3.12.16, fresh PostgreSQL 16.16. The application DSN was pointed at an unused host and pytest was explicitly pointed at the disposable `metering_test` database. Commands to reproduce: [migration/test recipe](../migrations/README), [isolated Compose and Stripe walkthrough](../README.md).
+
+```text
+python -B -m pytest -q -rs --tb=short --cov=app.services --cov-report=term-missing --cov-fail-under=80
+Required test coverage of 80% reached. Total coverage: 96.33%
+157 passed, 2 skipped, 1 warning in 173.23s (0:02:53)
+```
+
+- All **34 PostgreSQL integration tests** ran. Both skips assert non-Windows event-loop behavior; the same two tests ran separately in the Linux API image: `2 passed, 9 deselected, 1 warning in 0.88s`. The warning comes from FastAPI importing the deprecated OpenTelemetry logs module. `python -m pip check`: `No broken requirements found.`
+- Coverage tracks SQLAlchemy's greenlet switches and Stripe's SDK threads (`.coveragerc`). Metering, quota and pricing each reached 100% statement coverage. No services were excluded from the gate.
+- At 997/1,000 calls, ten concurrent requests admitted exactly three. A same-key race produced two identical success bodies and one ledger entry. Quota denial and a deliberately failed write left no committed claim; both could be retried. Leap day and December rollover returned `Retry-After: 43200` and `30` respectively.
+- A populated revision-0001 upgrade preserved the **20,000,450 µ$** statement and payment. With the approved configuration a month with Pro cost **49,000,000 µ$** even after cancellation and rejoining; two paid Stripe invoices and their two payments remained individually visible. Repeat closes did not reprice an assessed Pro statement after a plan change. Receipt tests also covered partial payments, a shared PaymentIntent allocation and a credit-settled invoice with no new payment.
+- Signed webhook tests covered invalid signatures, duplicate deliveries, non-test/unknown events, invoice-before-Checkout, failed transaction/redelivery, cancellation, recovery and concurrent out-of-order live snapshots. For an older invoice showing USD 49 paid, the service recorded only the USD 9 payment allocation initially reported, then added a later USD 40 allocation exactly once. These webhook tests and the installed Stripe SDK's simulated HTTP transport (Checkout, subscription fetch and paginated invoice payments) also ran inside the rebuilt Linux image: `7 passed, 1 warning in 6.49s`. Its disposable database had zero application tables and zero revision rows afterward. No Stripe account was contacted.
+- Rebuilt Compose image, project `umeverify0bf78dd7`: both containers healthy, database at `0003_receipt_payments` with 11 application tables, and 18 operations in OpenAPI. Real HTTP confirmed signup (201, duplicate 409), key revocation (204 then 401), a 4,100 µ$ call and identical replay, one ledger entry/500 tokens, tenant reports, and duplicate/tampered signed webhooks (200/400). Running the README example in PowerShell returned `cost=4100, replay=true, calls=1, tokens=500`. The access log contained the request ID without the submitted URL, email, API key or signature; PostgreSQL retained the named duplicate-email constraint without the address.
+- After pytest, `metering_test|16.16|0|0` verified zero application tables and zero revision rows. Removed the standalone test container and the isolated Compose containers, volume, network and API image. Docker then reported `/metering-db healthy restarts=0`; the owner's `.env`, databases and existing USD 20 development plan were untouched.
 
 ## Completed tasks
 - Phase 1, Step 1.1 — Docker engine reachable: `docker ps` returned the container table and `docker info --format "{{.ServerVersion}}"` returned `29.10.1` (owner-pasted output).
@@ -37,28 +89,51 @@ A task is marked complete only after the owner verifies it.
 - Batch A, tests — `pytest.ini` (asyncio auto mode, `integration` marker, `error::DeprecationWarning:app.*`), `tests/conftest.py`, `tests/unit/{test_config,test_health,test_request_id,test_errors,test_models_metadata,test_migration_matches_models}.py` (62 tests), `tests/integration/{conftest,test_migration}.py` (8 tests, skip when Postgres is unreachable). Agent-run real output: `62 passed, 8 skipped, 1 warning in 0.42s`.
 - Batch A, bug found by the new migration≡models test — alembic applies `Base.metadata`'s naming convention to hand-written migrations, so `sa.CheckConstraint(..., name="ck_usage_records_status_valid")` rendered as `ck_usage_records_ck_usage_records_status_valid`. Fixed by declaring the short names in the revision (`name="status_valid"`), exactly as the models do; 16 CHECK names corrected.
 - Batch A, offline DDL evidence — `alembic upgrade head --sql` emitted all 10 `CREATE TABLE`s, 5 indexes and the partial unique index `uq_subscriptions_one_live_per_tenant ... WHERE status <> 'canceled'`, plus `INSERT INTO alembic_version (version_num) VALUES ('0001_initial_schema')`. `alembic downgrade 0001_initial_schema:base --sql` emitted 10 `DROP TABLE`s in reverse dependency order and `DELETE FROM alembic_version WHERE ... = '0001_initial_schema'`. Note: `alembic downgrade base --sql` fails with `downgrade with --sql requires <fromrev>:<torev>` — that is alembic's own rule, not a bug in the revision.
+- Batch A, live server check — `uvicorn app.main:app --host 0.0.0.0 --port 8000 --loop asyncio:SelectorEventLoop` boots, the lifespan builds the engine, and `curl` proves: `/health` → 200 `{"status":"ok"}`; a valid `X-Request-ID: 3f2b7c1e-9a44-4d2b-8f10-6c1e5d2a9b77` is echoed unchanged; `X-Request-ID: ../../etc/passwd` is replaced by a fresh uuid4; `/health/ready` → 503 `{"status":"unavailable","database":"unreachable"}` (no Postgres in the sandbox); an unknown route → 404 in the `{"error": {...}}` envelope; shutdown disposes the engine. This is the run that exposed B-4.
+- Batch A, Windows fixes (D-18) — new `app/db/event_loop.py` (`selector_loop_factory`, `run_async`); `migrations/env.py` and `scripts/seed_plans.py` use `run_async` instead of `asyncio.run`; `scripts/seed_plans.py` bootstraps `sys.path`; `tests/conftest.py` implements `pytest_asyncio_loop_factories`; `app/db/session.py::ping` logs the failure type; `app/core/logging.py::configure_logging` no longer deletes foreign root handlers; `tests/integration/conftest.py` falls back to the `.env` `DATABASE_URL` (renamed to `metering_test`) so `pytest tests\integration` no longer skips when only `.env` is configured. New `tests/unit/test_windows_event_loop.py` (12 tests) and a Windows-only test. Agent-run real output: `92 passed, 9 skipped` (the 9th skip is the Windows-only test).
 - Phase 1, docs sync — PR #2 merged as `715152c`: D-14/D-15/D-16 logged, `already_subscribed` (409) added to PRD §9 / API.md / ENGINEERING_SPEC §12, idempotency purge pinned to `03:00 UTC`, Phase 1 exit checklist added to ROADMAP.
 
-## Remaining tasks
-- Owner review of PRD and open questions
-- Owner-run, ROADMAP 2.10: `pytest tests/unit -q` in the Windows `.venv`; paste the output
-- Owner-run, ROADMAP 3.10: create `metering_test`, `alembic upgrade head`, `pytest tests/integration -q`, then `alembic downgrade base`; paste the output (exact commands in the Batch A report)
-- Owner-run, ROADMAP 3.11: `python scripts\seed_plans.py` against `metering`; paste the two plan rows
-- Owner decision (Q20): `.env` holds four keys that appear in neither spec §2 nor `.env.example` — `API_KEY_PREFIX_LABEL`, `IDEMPOTENCY_CLAIM_TTL_SECONDS`, `IDEMPOTENCY_RETENTION_HOURS`, `SIGNUP_RATE_LIMIT_PER_HOUR_PER_IP`. `extra="ignore"` currently discards them; they become real settings in Phases 5, 6 and 9
-- Phases 4–15
+## Phase 3 verification — Windows, Python 3.12.16 (agent-run)
+- Before the fix, pytest selected `probe_test` but Alembic built its engine for `probe_dev`. After the fix, both selected `probe_test`. The regression stops at engine construction and also covers the derived `metering_test` URL, query parameters and percent-encoded credentials.
+- `python -B -m pytest -q -p no:cacheprovider -rs --tb=short` with distinct application and test URLs: `101 passed, 2 skipped, 2 warnings in 9.33s` on `metering_test`; a final run on a second empty database named `phase3_verify` produced `101 passed, 2 skipped, 2 warnings in 8.96s`. Both skips assert non-Windows event-loop behavior. All 8 live tests ran. The warnings came from FastAPI telemetry and a backslash in the seed script's docstring.
+- With `TEST_DATABASE_URL` unset and `dbname=metering` in the application URL's query, `pytest tests/integration` also selected `metering_test`: `8 passed, 1 warning in 3.07s`. The separate, read-only `metering` database in the temporary container retained its marker and had no Alembic version table.
+- On the disposable database, `alembic current` reported `0001_initial_schema (head)` at the time. Two consecutive CLI seed runs left exactly two rows: Free at `0` and Pro at `49000000` micro-USD. After `alembic downgrade base`, there were `0` application tables and `0` revision rows. The later Q21 decision is recorded in D-21.
+- The subscription constraint test now creates its own plan. The invoice test supplies a valid subscription ID, so a `NOT NULL` violation cannot pass as an invoice-total check. The tests assert the PostgreSQL constraint names.
+- A separate invocation naming `metering` as the test database was rejected during fixture setup without printing the dummy password. The temporary PostgreSQL container was removed; the existing development databases received no writes.
+
+## Phase 4 — tenant management (owner-verified)
+- D-19: the owner accepted Phases 2–3 and approved Phase 4 alone, including offline `EmailStr` validation. `python -m pip check` reported `No broken requirements found.`
+- `POST /tenants` commits the tenant, current UTC month's active Free subscription and first hashed key in one transaction. PostgreSQL enforces email uniqueness across concurrent registrations. Prefix collisions can be retried inside the transaction.
+- `GET /tenants/me`, `GET /tenants/{tenant_id}` and `PATCH /tenants/me` derive the tenant from `X-API-Key`. Updates write only supplied fields; profiles expose no credential or Stripe data. Public signup counts attempts per IP over a rolling minute.
+- Main files: `app/api/routers/tenants.py`, `app/api/deps.py`, `app/schemas/tenants.py`, `app/services/{tenants,auth}.py`, `app/repositories/{tenants,api_keys}.py`, `app/core/security.py`, `app/middleware/rate_limit.py`. The API contract is in `API.md`; owner verification is in `ROADMAP.md`.
+- Windows 11, Python 3.12.16, disposable PostgreSQL 16.16: `python -B -m pytest -q -p no:cacheprovider -rs --tb=short` → `120 passed, 2 skipped, 2 warnings in 140.57s`. All 14 live tests ran (8 migrations, 6 tenant tests); only the two non-Windows event-loop checks skipped. The warnings were the existing FastAPI telemetry deprecation and seed-script docstring escape.
+- On default PostgreSQL, duplicate signup and profile emails appeared in the server's `DETAIL` lines. Repeating the full suite with the logging settings from `docker-compose.yml` retained both named email constraint errors and neither submitted address. No change was applied to the running development service.
+- After pytest teardown, the disposable `metering_test` had zero application tables and zero revision rows.
+
+## Remaining owner checks
+- [ ] Confirm Phase 0 scope after reviewing the PRD and architecture.
+- [ ] Complete the real **Stripe test-mode** Checkout with the owner's price and CLI signing secret; compare the Pro state, receipt and actual payment with Stripe. See [owner check](../README.md#owner-check-stripe-test-purchase).
+- [ ] Review Screens 1–2 and accept the Phase 5–15 implementation on the [feature branch](https://github.com/code4wealth/usage-metering-billing-engine/tree/arena/04af2a9d-usage-metering-billing-engine).
 
 ## Bugs
-- (none)
+All three were found from owner-pasted real output on Windows 11 / Python 3.12.16. The Linux sandbox cannot reproduce any of them (D-18), so each fix is covered by a test that either fakes `sys.platform` or runs only on Windows.
+
+- **B-1 — `ProactorEventLoop` cannot drive psycopg 3 async (fixed; Windows evidence accepted by the owner).** `alembic upgrade head`, `alembic downgrade base` and `pytest tests\integration` all died with `sqlalchemy.exc.InterfaceError: (psycopg.InterfaceError) Psycopg cannot use the 'ProactorEventLoop' to run in async mode`, raised from `migrations/env.py`'s bare `asyncio.run`. Fix (D-18): `app/db/event_loop.py` exposes `selector_loop_factory()` and `run_async(coro)` (`asyncio.Runner(loop_factory=...)`), used by `migrations/env.py` and `scripts/seed_plans.py`; `tests/conftest.py` feeds the same factory to pytest-asyncio through its `pytest_asyncio_loop_factories` hook. `loop_factory` rather than the owner's proved `set_event_loop_policy` workaround, because CPython deprecates the policy system in 3.14 and recommends `loop_factory` — it exists on `asyncio.run` since 3.12 and on `asyncio.Runner` since 3.11.
+- **B-2 — `python scripts\seed_plans.py` could not import `app` (fixed; agent-verified).** `ModuleNotFoundError: No module named 'app'`: Python puts the script's own directory (`scripts/`) on `sys.path[0]`, not the project root. Fix: the script inserts `Path(__file__).resolve().parents[1]` before the `app` imports. Agent-run evidence in the sandbox: from the project root with no `.env` it now reaches configuration (`configuration error: ValidationError`, exit 1 — not an import error); with a dummy `.env` it reaches the database (`database error: OperationalError`, exit 1); run from `/tmp` it behaves identically.
+- **B-3 — uvicorn on Windows would hit the same wall (latent, not yet hit by the owner).** Read from the installed uvicorn 0.55.0: `uvicorn/loops/asyncio.py` returns `asyncio.ProactorEventLoop` when `sys.platform == "win32" and not use_subprocess`, `use_subprocess` is `bool(self.reload or self.workers > 1)` (`config.py`), and `_compat.py` hands that factory to `asyncio.run` — so **no policy or helper inside this project can reach it**. `uvicorn app.main:app` would start, `/health` would answer 200, and the first database call would fail (`/health/ready` → a misleading 503 `unreachable`). Fix: CLAUDE.md §8 now pins `uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop` (`Config.get_loop_factory` accepts any import string; verified in the sandbox that it resolves to `asyncio.SelectorEventLoop`). `ping()` now logs the exception type, so `InterfaceError` in the log names this cause instead of hiding behind `unreachable`.
+
+Three smaller defects found and fixed while verifying the above, all three by running the real server in the sandbox (`uvicorn app.main:app --loop asyncio:SelectorEventLoop`, then `curl`) and reading the output:
+
+- **B-4 — uvicorn's own lines bypassed the JSON formatter.** `configure_logging` cleared only `uvicorn.access`, but a record whose logger has no handler is passed to its **parent**, and `uvicorn` keeps a plain-text stderr handler with `propagate=False` — so access lines were formatted by uvicorn, never by us. All three loggers (`uvicorn`, `uvicorn.error`, `uvicorn.access`) now drop their handlers and propagate. Real output after the fix: `{"ts": "2026-12-10T05:10:50+0000", "level": "INFO", "logger": "uvicorn.access", "message": "127.0.0.1:47766 - \"GET /health/ready HTTP/1.1\" 503", "request_id": "-"}`.
+- **B-5 — `configure_logging` replaced the whole root handler list**, which deleted pytest's `caplog` handler and made log assertions impossible. It now replaces only its own JSON handler (a fresh one each call, so it always writes to the current `sys.stdout`) and leaves foreign handlers alone; uvicorn 0.55.0's `LOGGING_CONFIG` configures no root handler, so the root logger still ends up with exactly one. It also drops uvicorn's `color_message` extra, which would otherwise put raw ANSI escapes into every structured line.
+- **B-6 — `ping()` swallowed every exception silently**, so "database down" and "wrong event loop" looked identical. It logs `extra={"error": type(exc).__name__}` — the type only, never the driver message, which can carry the DSN (I11). Real output: `{"level": "WARNING", "logger": "app.db.session", "message": "readiness ping failed", "request_id": "cd740a58-9fbd-4f7b-aadb-18f60af6cebe", "error": "OperationalError"}`.
 
 ## Technical decisions
 See `DECISIONS.md`.
 
 ## Known limitations
-- The agent cannot reach the owner's Docker (`docker: command not found` in the sandbox), so every Postgres-dependent check is handed over as a PowerShell command and stays unticked until the output is pasted (decision Q18-a: no `aiosqlite`, no faked passes).
-- Sandbox Python is 3.11.2, the owner's `.venv` is 3.12.16. All pinned package versions match the owner's `pip freeze` exactly (`drift: none`).
-- Assumptions recorded in code, all reversible: pool `5 + 10` (spec §11 fixes no numbers); `whsec_`/`price_` prefixes rejected like `sk_test_`; `/health/ready` answers 503 `database: not_configured` when no engine exists (Q9).
-- Schema gaps flagged rather than guessed: `webhook_events` has no `tenant_id` column (the ER diagram lists none; DATABASE.md mentions an optional non-FK link) and `payments.status` has no CHECK constraint (no documented value list). Both need an owner decision before Phases 10/11.
-- Rate limiting (D-9) is configured but not enforced until Phase 5.
+- Signup/public and authenticated rate limits are in memory per process. The scheduler runs in the single API process; rerun a missed close explicitly. Quota and idempotency are backed by PostgreSQL and survive restarts.
+- A key is reusable after TTL, and costs are rounded per ledger entry. Free/Pro quota periods remain UTC months regardless of Stripe renewals. Revision 0001 did not record independent subscription lifetimes; see the [backfill bounds](DATABASE.md#subscriptions).
+- Pool sizing is `5 + 10`. Configuration checks the `sk_test_`, `whsec_` and `price_` prefixes. A real Stripe checkout, Stripe account settings, and final acceptance require the owner.
 
-## Pending questions
-See open questions in `DECISIONS.md`.
+**Previously reported blockers:** the documented `IDEMPOTENCY_TTL_HOURS=6` now resolves to 6 (the old spelling is a compatibility alias). D-21 settles the price discrepancy without rewriting the development plan, and forward migrations reconcile flat statements with preserved historical amounts.

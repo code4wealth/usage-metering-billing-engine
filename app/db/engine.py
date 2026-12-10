@@ -30,5 +30,6 @@ def build_engine(
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_pre_ping=True,
+        hide_parameters=True,
         echo=echo,
     )

@@ -1,0 +1,3 @@
+[run]
+# SQLAlchemy's async driver switches greenlets; Stripe SDK calls run in threads.
+concurrency = greenlet, thread

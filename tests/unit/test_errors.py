@@ -75,12 +75,12 @@ async def test_status_codes_and_catalog_codes() -> None:
     assert (explode.status_code, explode.json()["error"]["code"]) == (500, INTERNAL_ERROR)
 
 
-async def test_unhandled_error_leaks_neither_traceback_nor_secrets() -> None:
-    """I11: the raising message contains a DSN; the client must never see it."""
+async def test_unhandled_error_leaks_neither_traceback_nor_secrets(caplog) -> None:
+    """I11: a driver message containing credentials must not reach the client or logs."""
     async with _client() as c:
         response = await c.get("/explode")
     body = response.text
-    assert "super_secret" not in body
+    assert "super_secret" not in body and "super_secret" not in caplog.text
     assert "Traceback" not in body
     assert "RuntimeError" not in body
     assert response.json()["error"]["message"] == "Internal server error"

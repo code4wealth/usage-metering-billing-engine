@@ -2,9 +2,9 @@ digraph G { rankdir=TB; graph [fontname="DejaVu Sans", fontsize=11, pad=0.3, nod
  node [shape=box, style="rounded,filled"];
  w [label="POST /webhooks/stripe", fillcolor="#EAF0FA"]; r [label="raw = await request.body()  (bytes, before any JSON parsing)"];
  v [label="stripe.Webhook.construct_event(raw, Stripe-Signature,\nSTRIPE_WEBHOOK_SECRET)  (300 s tolerance)", fillcolor="#FFF1CC"]; vd [label="Valid?", shape=diamond, fillcolor="#FFF1CC"];
- e400 [label="400", fillcolor="#F8D7CF"]; ins [label="INSERT webhook_events (provider, event_id)\nON CONFLICT DO NOTHING"]; dd [label="Row inserted?", shape=diamond, fillcolor="#FFF1CC"];
+  e400 [label="400", fillcolor="#F8D7CF"]; ins [label="Persist webhook_events (provider, event_id)\nON CONFLICT DO NOTHING"]; dd [label="Received or failed?", shape=diamond, fillcolor="#FFF1CC"];
  dup [label="200 no-op (duplicate)", fillcolor="#DDEFD9"]; tp [label="Known event type?", shape=diamond, fillcolor="#FFF1CC"]; ign [label="status = ignored -> 200", fillcolor="#DDEFD9"];
- h [label="Handler (same transaction):\nstate-based, monotonic transitions;\nif order ambiguous -> fetch live Subscription from Stripe"];
+  h [label="Read Stripe outside the transaction\nLock event and tenant; refetch if the binding changed\nCommit state, receipt and event status together"];
  ok [label="status = processed -> 200", fillcolor="#DDEFD9"]; fail [label="rollback, status = failed -> 500\n(Stripe retries)", fillcolor="#F8D7CF"];
  w -> r -> v -> vd; vd -> e400 [label="no"]; vd -> ins [label="yes"]; ins -> dd; dd -> dup [label="no"]; dd -> tp [label="yes"]; tp -> ign [label="no"]; tp -> h [label="yes"]; h -> ok [label="success"]; h -> fail [label="error"];
 }

@@ -1,6 +1,6 @@
 # Roadmap (Phases 0–15)
 
-Rule: finish a phase, owner verifies, then next phase. Each phase delivers: objective, concepts, files, commands, code, explanation, expected output, tests, common errors, checklist, and a Git commit.
+The owner verified Phases 1–4. For Phases 5–15 the owner authorized one local delivery without intermediate sign-offs (D-20). The commit messages below are suggestions; the final build has not been committed or pushed. [Status and verification evidence](PROGRESS.md#local-verification).
 
 | Phase | Objective | Key concepts | Main outputs | Suggested commit |
 |---|---|---|---|---|
@@ -49,10 +49,8 @@ Derived from the Phase 1 row above and the Phase 1 preview. Every box needs real
 Create `D:\projects\usage-metering-billing-engine`, `git init`, Python 3.12 venv, install base dependencies, start Postgres 16 in Docker, and confirm `psql`/connection works. No application code yet.
 
 ## Phase 2 exit checklist (FastAPI fundamentals)
-Batch A of build mode (D-17). Ticked boxes were run by the agent in the sandbox `.venv`
-(SQLAlchemy 2.0.59, fastapi 0.165.1, pydantic 2.14.4, Python 3.11.2 there vs the owner's
-3.12.16 — disclosed); the owner's Windows re-run is the last box and is the one that
-moves `docs/PROGRESS.md` towards "verified".
+Batch A of build mode (D-17) was initially run in the Linux sandbox. The owner accepted
+the later Windows/Python 3.12.16 results for Phases 2–3 (see 3.13 and `PROGRESS.md`).
 
 - [x] **2.1** `Settings` (pydantic-settings) loads `.env`, `extra="ignore"`, `frozen=True`; every required key missing → `ValidationError` naming all 8 absent fields — `tests/unit/test_config.py`, agent-run `44 passed`
 - [x] **2.2** Fail-fast validators: `DATABASE_URL` must start `postgresql+psycopg://`; `STRIPE_SECRET_KEY` must start `sk_test_` (CLAUDE.md §4); **assumption, flagged** — `whsec_` and `price_` prefixes enforced the same way; rates and `PRO_PRICE_MICRO_USD` must be ≥ 0
@@ -63,7 +61,9 @@ moves `docs/PROGRESS.md` towards "verified".
 - [x] **2.7** `X-Request-ID`: an incoming UUID-shaped value is reused, anything else is replaced by `uuid4()`, the value is always echoed and appears in the envelope and in every log line — `tests/unit/test_request_id.py`
 - [x] **2.8** Stdlib JSON-lines logging to stdout at `LOG_LEVEL`; no new dependency
 - [x] **2.9** Deferred on purpose (Q6): the per-API-key in-memory rate limiter (D-9) ships in Phase 5, so `RATE_LIMIT_PER_MINUTE` is validated but not yet enforced
-- [ ] **2.10** Owner runs `pytest tests/unit -q` in the Windows `.venv` and pastes the output
+- [x] **2.10** Owner ran `pytest tests\unit -q` in the Windows `.venv`: `75 passed, 1 warning in 1.39s` (owner-pasted). Re-run after the D-18 fixes is item 3.13
+- [x] **2.11** `configure_logging` replaces only its own JSON handler (so pytest's `caplog` keeps working and the handler always writes to the current `sys.stdout`), drops uvicorn's ANSI `color_message`, and makes `uvicorn`, `uvicorn.error` and `uvicorn.access` propagate so **every** line — app, startup and access — comes out as JSON on stdout (B-4/B-5, found by running the real server)
+- [x] **2.12** Real server check, agent-run: `uvicorn app.main:app --loop asyncio:SelectorEventLoop` + `curl` — `/health` 200; `/health/ready` 503 `unreachable` with no database; a valid `X-Request-ID` echoed unchanged; `../../etc/passwd` as a request id replaced by a uuid4; unknown route 404 inside the envelope; engine disposed on shutdown
 
 ## Phase 3 exit checklist (Database integration)
 - [x] **3.1** Async engine from `build_engine(settings)`: `pool_pre_ping=True`, `pool_size=5` + `max_overflow=10` (**assumption**, spec §11 fixes no numbers), created in the lifespan and disposed on shutdown — never at import time
@@ -71,9 +71,47 @@ moves `docs/PROGRESS.md` towards "verified".
 - [x] **3.3** All 10 models mapped; columns match `docs/diagrams/src/11_er_diagram.dot` exactly (a test parses the DOT and diffs it), every timestamp is `TIMESTAMPTZ`, every money column is `BIGINT` and **no** column is `Float`/`Numeric` (invariant I1), UUID v4 PKs except `plans.id SMALLINT` and the `usage_counters` composite PK, `JSONB` payloads, `Text` + `CHECK` instead of a PostgreSQL ENUM — `tests/unit/test_models_metadata.py`, agent-run
 - [x] **3.4** Invariant I7: `usage_records` stays append-only — no `UPDATE`/`DELETE` path, unique `request_id`, and **no** unique constraint on `(tenant_id, idempotency_key)` (decision P-8)
 - [x] **3.5** Invariant I10: no ORM `relationship()` yet — a lazy load under asyncio raises `MissingGreenlet`; relationships arrive with the service that needs them plus an explicit eager-load option (test asserts `inspect(model).relationships` is empty)
-- [x] **3.6** `migrations/env.py` async, URL from `DATABASE_URL` else `Settings().database_url`, `compare_type=True`, `compare_server_default=True`, **no credentials in `alembic.ini`** (Q19); `migrations/README` documents both offline invocations
+- [x] **3.6** `migrations/env.py` uses the caller's explicit `Config.attributes["database_url"]`, otherwise `DATABASE_URL` or `Settings().database_url`; `compare_type=True`, `compare_server_default=True`, **no credentials in `alembic.ini`** (Q19). `migrations/README` covers CLI and test routing.
 - [x] **3.7** Revision `0001_initial_schema` hand-written and hand-reviewed; offline `alembic upgrade head --sql` emits all 10 `CREATE TABLE`s + the version stamp, and `alembic downgrade 0001_initial_schema:base --sql` emits 10 `DROP TABLE`s in reverse dependency order (agent-run; note that offline downgrade needs the explicit `<fromrev>:<torev>` form)
 - [x] **3.8** Migration DDL ≡ model DDL: `tests/unit/test_migration_matches_models.py` renders both through the PostgreSQL dialect (Alembic offline mode vs `create_mock_engine`) and diffs tables, columns, constraints and indexes — agent-run. It caught a real bug: alembic applies the metadata naming convention, so fully-expanded `ck_*` names in the migration came out double-prefixed
 - [x] **3.9** `scripts/seed_plans.py` upserts `free` and `pro` from `PRO_PRICE_MICRO_USD`, `INPUT_RATE_MICRO_PER_MILLION`, `OUTPUT_RATE_MICRO_PER_MILLION` (D-12, D-13); pure `_rows()` unit-checked, database write is the owner's run
-- [ ] **3.10** Owner creates `metering_test`, runs `alembic upgrade head`, `pytest tests/integration -q` (8 tests: tables exist, revision stamped, `compare_metadata` shows no drift, indexes present, partial unique index enforced, CHECK constraints reject bad rows, duplicate `(provider, event_id)` rejected, `downgrade base` drops everything) and pastes the output
-- [ ] **3.11** Owner runs `python scripts\seed_plans.py` against `metering` and pastes the two plan rows
+- [x] **3.12** Windows-safe async entry points (D-18): `app/db/event_loop.py` (`selector_loop_factory`, `run_async`) used by `migrations/env.py`, `scripts/seed_plans.py` and — through pytest-asyncio's `pytest_asyncio_loop_factories` hook — by every async test. `scripts/seed_plans.py` also puts the project root on `sys.path`, so it runs from any CWD. `tests/unit/test_windows_event_loop.py` fakes `sys.platform` to exercise the win32 branch on Linux, guards against a bare `asyncio.run` coming back, and pins uvicorn 0.55.0's Windows loop choice from its installed source. Run command pinned in CLAUDE.md §8: `uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop`
+- [x] **3.10** Owner accepted the Windows run including all 8 live migration tests. The suite ran its own upgrade/downgrade and checked the ten tables, revision, drift, indexes, named constraints and cleanup.
+- [x] **3.11** The previously pasted development seed rows and the disposable double-seed check are recorded in `PROGRESS.md`. Q21 was subsequently resolved by D-21; the existing development row is preserved.
+- [x] **3.13** Owner accepted the post-D-18 Windows results (`101 passed, 2 skipped`) and approved Phase 4. For CLI or seed checks, select a disposable target with `DATABASE_URL`; `TEST_DATABASE_URL` selects the pytest target only.
+
+## Phase 4 exit checklist (Tenant management)
+- [x] `POST /tenants` commits a tenant, an active Free subscription for the UTC month and the first key together. Concurrent duplicate emails return one 201 and one 409. Failed key creation leaves all three row counts unchanged.
+- [x] `GET /tenants/me`, `GET /tenants/{tenant_id}` and `PATCH /tenants/me` use the authenticated tenant. Foreign and unknown UUIDs return the same 404; conflicting email changes roll back. Only key prefix and hash are stored.
+- [x] Signup attempts are limited per IP and the limit expires after 60 seconds. `/health` is exempt. Per-key limiting and additional-key management are Phase 5.
+- [x] Owner verified Phase 4: `120 passed, 2 skipped` on Windows, including all 14 live PostgreSQL tests. The two skips were platform-specific.
+
+## Final delivery: Phases 5–15
+
+| Phase | Principal implementation | Where to verify it |
+|---|---|---|
+| 5 | `app/services/auth.py`, `app/api/routers/keys.py` — optional labels, public UUIDs, soft revoke, per-key limiting | `tests/integration/test_keys.py` |
+| 6 | `app/services/subscriptions.py`, `stripe_gateway.py` — public plans, current subscription, test Checkout and metered-only gate | `tests/integration/test_subscriptions.py`, `tests/unit/test_stripe_gateway.py` |
+| 7 | `app/services/metering.py`, `pricing.py` — append-only ledger and single half-up rounding point | `tests/unit/test_pricing.py`, `tests/integration/test_metering.py` |
+| 8 | `app/services/quota.py`, `app/repositories/usage.py` — one conditional PostgreSQL UPDATE | Ten-request contention and UTC rollover in `test_metering.py` |
+| 9 | `app/services/idempotency.py`, `app/repositories/idempotency.py` — atomic claim, snapshot, expiry | Concurrent replay, mismatched body and rollback in `test_metering.py` |
+| 10 | `migrations/versions/0002_flat_statements.py`, `0003_receipt_payments.py`, `app/services/billing.py`, `scheduler.py` | `tests/integration/test_billing.py`, `test_legacy_billing.py`, `test_migration.py` |
+| 11 | `app/services/webhooks.py`, `stripe_events.py` — signed inbox, provider reconciliation, receipt allocation | `tests/integration/test_webhooks.py`; owner real Stripe test still outstanding |
+| 12 | `app/services/reporting.py`, `app/repositories/reports.py`, `app/api/routers/reports.py` | `tests/integration/test_reports.py` (including identical timestamps across pages and separate tenants) |
+| 13 | Unit, live migration, API, concurrency and signed-event suites | [Exact PowerShell recipe](../migrations/README) and [measured coverage](PROGRESS.md#local-verification) |
+| 14 | `Dockerfile`, `docker-compose.yml`, `scripts/start_api.py` — health-checked API + PostgreSQL | [Isolated Compose startup and HTTP example](../README.md#run-a-fresh-local-instance-powershell) |
+| 15 | `README.md`, API, database, workflows, decisions and diagrams | [Owner Stripe walkthrough](../README.md#owner-check-stripe-test-purchase) and [remaining checks](PROGRESS.md#remaining-owner-checks) |
+
+### Explain the implementation in ten points
+1. A tenant is identified by a verified key. Only the key's hash and public prefix are stored as credentials (I2–I3).
+2. FastAPI validates HTTP inputs and hands rules to services; repositories own tenant-scoped SQL. Logs omit credentials and submitted account details (I11–I12).
+3. A billing problem returns 402 only on metered requests. Reading usage and receipts stays possible (I9).
+4. One conditional PostgreSQL UPDATE reserves both quotas or neither; competing calls cannot both take the final slot (I4).
+5. Claim, quota, append-only ledger, and replay response commit together. A duplicate waits; a rollback leaves the key available (I5, I7).
+6. Each request has its own database session. No Stripe network call holds the metering transaction open (I6, I10).
+7. Tokens are priced with integer arithmetic, rounded once per call to a whole micro-dollar (I1).
+8. Signed provider events reconcile current subscription state; duplicate deliveries and late failures cannot create another payment or reactivate a canceled enrollment (I8).
+9. Quotas and statements follow the UTC month. The close job chooses one flat fee based on entitlement overlap, while individual provider payments retain their actual values (I13).
+10. The database enforces the invariants across requests; the tests exercise them with real PostgreSQL contention, retries, migrations and a simulated Stripe API.
+
+Suggested local commit after owner review: `feat: complete tenant metering, flat statements and Stripe receipt reconciliation`.

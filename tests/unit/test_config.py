@@ -21,16 +21,36 @@ REQUIRED_WITHOUT_DEFAULT = (
 )
 
 
-def test_valid_configuration_is_accepted(make_settings) -> None:
+def test_valid_configuration_is_accepted(make_settings, monkeypatch) -> None:
+    monkeypatch.delenv("IDEMPOTENCY_TTL_HOURS", raising=False)
+    monkeypatch.delenv("IDEPOTENCY_TTL_HOURS", raising=False)
     settings = make_settings()
     assert settings.pro_price_micro_usd == 49_000_000
     assert settings.input_rate_micro_per_million == 2_500_000
-    assert settings.idepotency_ttl_hours == 24  # the one documented default
+    assert settings.idempotency_ttl_hours == 24
+
+
+def test_documented_ttl_takes_precedence_over_old_spelling(make_settings, monkeypatch) -> None:
+    monkeypatch.delenv("IDEMPOTENCY_TTL_HOURS", raising=False)
+    monkeypatch.setenv("IDEPOTENCY_TTL_HOURS", "12")
+    assert make_settings().idempotency_ttl_hours == 12
+    monkeypatch.setenv("IDEMPOTENCY_TTL_HOURS", "6")
+    settings = make_settings()
+    assert settings.idempotency_ttl_hours == settings.idepotency_ttl_hours == 6
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "invalid"])
+def test_invalid_ttl_is_rejected_at_startup(make_settings, monkeypatch, value) -> None:
+    monkeypatch.setenv("IDEMPOTENCY_TTL_HOURS", value)
+    with pytest.raises(ValidationError, match="idempotency_ttl_hours"):
+        make_settings()
 
 
 @pytest.mark.parametrize("missing", REQUIRED_WITHOUT_DEFAULT)
-def test_every_documented_variable_is_required(make_settings, test_values, missing: str) -> None:
+def test_every_documented_variable_is_required(test_values, missing: str, monkeypatch) -> None:
     """No required variable may silently fall back to an invented default."""
+    # _env_file=None ignores .env but still reads variables exported for live tests.
+    monkeypatch.delenv(missing.upper(), raising=False)
     values = {k: v for k, v in test_values.items() if k != missing}
     from app.core.config import Settings
 
@@ -135,12 +155,13 @@ def test_get_settings_reads_the_environment_and_is_cached(monkeypatch, tmp_path)
             "STRIPE_WEBHOOK_SECRET": "whsec_cache_probe",
             "STRIPE_PRO_PRICE_ID": "price_cache_probe",
             "RATE_LIMIT_PER_MINUTE": "120",
+            "IDEMPOTENCY_TTL_HOURS": "6",
         }.items():
             monkeypatch.setenv(key, value)
 
         first = get_settings()
         assert first.log_level == "DEBUG"
-        assert first.idepotency_ttl_hours == 24, "the only documented default (spec section 2)"
+        assert first.idempotency_ttl_hours == 6
         assert get_settings() is first, "cached: one Settings object per process"
     finally:
         get_settings.cache_clear()

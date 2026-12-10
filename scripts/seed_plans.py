@@ -9,19 +9,30 @@ output).
 
 Re-runnable: ON CONFLICT (code) DO UPDATE refreshes limits and rates, so a
 changed .env can be applied without hand-editing rows.
+
+Runs on Windows too (decision D-18): the async part goes through
+app.db.event_loop.run_async, and the project root is put on sys.path because
+`python scripts/seed_plans.py` puts *scripts/* there instead - which made
+`import app` fail with ModuleNotFoundError (owner-pasted real output).
 """
 
 from __future__ import annotations
 
-import asyncio
 import sys
+from pathlib import Path
 
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.core.config import Settings
-from app.db.engine import build_engine
-from app.db.session import build_session_factory
-from app.models import Plan
+from sqlalchemy import select  # noqa: E402
+from sqlalchemy.dialects.postgresql import insert as pg_insert  # noqa: E402
+
+from app.core.config import Settings  # noqa: E402
+from app.db.engine import build_engine  # noqa: E402
+from app.db.event_loop import run_async  # noqa: E402
+from app.db.session import build_session_factory  # noqa: E402
+from app.models import Plan  # noqa: E402
 
 # Limits are fixed by ENGINEERING_SPEC section 2, not chosen here.
 FREE_CALL_LIMIT = 1_000
@@ -68,20 +79,28 @@ def _rows(settings: Settings) -> list[dict[str, object]]:
     ]
 
 
-async def seed(settings: Settings) -> list[dict[str, object]]:
+async def seed(settings: Settings, *, preserve_existing: bool = False) -> list[dict[str, object]]:
     engine = build_engine(settings)
     factory = build_session_factory(engine)
+    rows = _rows(settings)
     try:
-        async with factory() as session:
-            async with session.begin():
-                for row in _rows(settings):
-                    statement = pg_insert(Plan).values(**row)
+        async with factory.begin() as session:
+            for row in rows:
+                statement = pg_insert(Plan).values(**row)
+                if preserve_existing:
+                    stored = await session.scalar(select(Plan).where(Plan.code == row["code"]))
+                    if stored is None:
+                        await session.execute(statement.on_conflict_do_nothing(index_elements=["code"]))
+                        stored = await session.scalar(select(Plan).where(Plan.code == row["code"]))
+                    if any(getattr(stored, key) != row[key] for key in UPSERT_COLUMNS):
+                        raise ValueError("Stored plan differs from configuration; use a matching or fresh database")
+                else:
                     statement = statement.on_conflict_do_update(
                         index_elements=["code"],
                         set_={key: statement.excluded[key] for key in UPSERT_COLUMNS},
                     )
                     await session.execute(statement)
-        return _rows(settings)
+        return rows
     finally:
         await engine.dispose()
 
@@ -97,7 +116,7 @@ def main() -> int:
         return 1
 
     try:
-        rows = asyncio.run(seed(settings))
+        rows = run_async(seed(settings))
     except Exception as exc:  # noqa: BLE001 - driver errors can embed the DSN
         print(f"database error: {type(exc).__name__}; is metering-db healthy and "
               f"has 'alembic upgrade head' run?", file=sys.stderr)
