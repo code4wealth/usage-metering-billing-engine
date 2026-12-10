@@ -7,6 +7,7 @@ one that does not (invariant I11 - tests never read the owner's secrets).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -14,6 +15,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings
+from app.db.event_loop import LoopFactory
 from app.main import create_app
 
 # Dummy values only. The Stripe key is test-mode shaped because the app refuses
@@ -69,3 +71,22 @@ def make_settings(test_values):
         return Settings(_env_file=None, **{**test_values, **overrides})
 
     return _make
+
+
+def pytest_asyncio_loop_factories() -> dict[str, LoopFactory]:
+    """Run every async test on a Windows-safe loop (decision D-18).
+
+    pytest-asyncio 1.5.0 builds its test loops with
+    `asyncio.Runner(loop_factory=...)` and takes the factory from this hook;
+    overriding its `event_loop_policy` fixture instead is deprecated by the
+    plugin, and returning None here is a hard UsageError ("must return a
+    non-empty mapping"), so the mapping is returned unconditionally.
+
+    That costs nothing off Windows: `asyncio.SelectorEventLoop` *is* the default
+    loop on Linux and macOS. On Windows it replaces the ProactorEventLoop, which
+    cannot drive psycopg 3 - without this, any async database call inside a test
+    dies with:
+
+        InterfaceError: Psycopg cannot use the 'ProactorEventLoop' ...
+    """
+    return {"selector": asyncio.SelectorEventLoop}

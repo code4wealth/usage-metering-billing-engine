@@ -9,19 +9,29 @@ output).
 
 Re-runnable: ON CONFLICT (code) DO UPDATE refreshes limits and rates, so a
 changed .env can be applied without hand-editing rows.
+
+Runs on Windows too (decision D-18): the async part goes through
+app.db.event_loop.run_async, and the project root is put on sys.path because
+`python scripts\seed_plans.py` puts *scripts/* there instead - which made
+`import app` fail with ModuleNotFoundError (owner-pasted real output).
 """
 
 from __future__ import annotations
 
-import asyncio
 import sys
+from pathlib import Path
 
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.core.config import Settings
-from app.db.engine import build_engine
-from app.db.session import build_session_factory
-from app.models import Plan
+from sqlalchemy.dialects.postgresql import insert as pg_insert  # noqa: E402
+
+from app.core.config import Settings  # noqa: E402
+from app.db.engine import build_engine  # noqa: E402
+from app.db.event_loop import run_async  # noqa: E402
+from app.db.session import build_session_factory  # noqa: E402
+from app.models import Plan  # noqa: E402
 
 # Limits are fixed by ENGINEERING_SPEC section 2, not chosen here.
 FREE_CALL_LIMIT = 1_000
@@ -97,7 +107,7 @@ def main() -> int:
         return 1
 
     try:
-        rows = asyncio.run(seed(settings))
+        rows = run_async(seed(settings))
     except Exception as exc:  # noqa: BLE001 - driver errors can embed the DSN
         print(f"database error: {type(exc).__name__}; is metering-db healthy and "
               f"has 'alembic upgrade head' run?", file=sys.stderr)

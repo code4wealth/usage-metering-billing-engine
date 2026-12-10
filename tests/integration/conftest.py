@@ -3,11 +3,16 @@
 These tests are never faked. When the database is not reachable they SKIP with
 the reason, because a skip is honest and a pass would not be.
 
-Two environment variables drive them:
+The database is resolved in this order:
 
-* ``TEST_DATABASE_URL`` - used as-is when set (preferred);
-* otherwise ``DATABASE_URL`` with its database name replaced by ``metering_test``,
-  so an integration run can never touch development data in ``metering``.
+1. ``TEST_DATABASE_URL`` - used as-is when set (preferred);
+2. ``DATABASE_URL`` from the environment;
+3. ``DATABASE_URL`` from the project ``.env`` (through ``Settings``).
+
+In cases 2 and 3 the database *name* is replaced by ``metering_test``, so an
+integration run can never touch development data in ``metering``. That third
+step exists because the owner's first run skipped all 8 tests: pytest does not
+read ``.env``, only the app does.
 
 Neither value is ever printed in full: SQLAlchemy renders it with the password
 hidden.
@@ -36,9 +41,18 @@ def resolve_test_database_url() -> str | None:
     explicit = os.environ.get("TEST_DATABASE_URL")
     if explicit:
         return explicit
+
     base = os.environ.get("DATABASE_URL")
     if not base:
-        return None
+        # Fall back to the same .env the app reads, so `pytest tests/integration`
+        # needs no extra environment setup. A missing or invalid .env must skip,
+        # not fail: the unit suite has to stay green on a machine without one.
+        try:
+            from app.core.config import Settings
+
+            base = Settings().database_url
+        except Exception:  # noqa: BLE001 - reported as a skip, never as a crash
+            return None
     return f"{base.rsplit('/', 1)[0]}/{TEST_DATABASE_NAME}"
 
 

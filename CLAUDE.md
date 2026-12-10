@@ -35,6 +35,12 @@ Python 3.12 · FastAPI · Pydantic v2 + pydantic-settings · PostgreSQL 16 · SQ
 
 Windows 11, VS Code, PowerShell, Docker Desktop. Project root `D:\projects\usage-metering-billing-engine`. Free/open-source tools only. Never ask for or print real secrets; Stripe keys are **test mode only** and live in `.env` (git-ignored). The app must refuse a Stripe key that does not start with `sk_test_`.
 
+**Owner runs Windows; any async DB code must be Windows-safe. The sandbox is Linux and cannot catch this.** Windows' default `ProactorEventLoop` cannot drive psycopg 3 async, so (D-18):
+
+* every `asyncio.run`-style entry point (`migrations/env.py`, `scripts/`, later jobs) calls `app/db/event_loop.py::run_async`, never a bare `asyncio.run` — a test fails if one appears;
+* pytest-asyncio is configured through the `pytest_asyncio_loop_factories` hook in `tests/conftest.py` (overriding its `event_loop_policy` fixture is deprecated by the plugin);
+* uvicorn is started with `--loop asyncio:SelectorEventLoop`, because uvicorn passes **its own** loop factory to `asyncio.run` and its Windows default is `ProactorEventLoop` unless `--reload`/`--workers` is used. No policy set inside this project can reach it.
+
 ## 5. Invariants (never violate; each has a test)
 
 | # | Invariant |
@@ -74,8 +80,8 @@ cd D:\projects\usage-metering-billing-engine
 .\.venv\Scripts\Activate.ps1
 docker compose up -d db
 alembic upgrade head
-python scripts/seed_plans.py
-uvicorn app.main:app --reload
+python scripts\seed_plans.py            # works from any CWD (D-18)
+uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop   # D-18: Windows needs the selector loop
 pytest -q
 stripe listen --forward-to localhost:8000/webhooks/stripe
 ```

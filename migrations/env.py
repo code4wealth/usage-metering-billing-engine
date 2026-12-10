@@ -7,11 +7,14 @@ invariant I11 (secrets only via env vars).
 The URL is resolved in this order:
   1. $DATABASE_URL              - what CI or a one-off command sets
   2. app.core.config.Settings() - which reads .env and validates it
+
+The async migrations run through app.db.event_loop.run_async, never a bare
+asyncio.run: on Windows the default ProactorEventLoop cannot drive psycopg 3
+(decision D-18).
 """
 
 from __future__ import annotations
 
-import asyncio
 import os
 from logging.config import fileConfig
 
@@ -22,6 +25,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import Settings
 from app.db.base import Base
+from app.db.event_loop import run_async
 from app.models import ALL_MODELS  # noqa: F401 - importing registers every table
 
 config = context.config
@@ -76,7 +80,7 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    asyncio.run(run_async_migrations())
+    run_async(run_async_migrations())
 
 
 if context.is_offline_mode():
