@@ -74,4 +74,4 @@ See `DECISIONS.md`.
 - Rate limiting (D-9) is configured but not enforced until Phase 5.
 
 ## Pending questions
-See open questions in `DECISIONS.md`.
+See open questions in `DECISIONS.md`. Outstanding: **Q20** (four `.env` keys that appear in neither spec §2 nor `.env.example`; `extra="ignore"` discards them until Phases 5/6/9) and **Q21** (the owner's `.env` gives Pro `base_fee_micro_usd=20000000` and rates `1500000`/`3500000`, while D-12 fixes 49000000 and spec §2/§7 use 2500000/10000000 — visible in the owner-pasted seed output; nothing changed, owner decision needed before Phase 7 pricing).
