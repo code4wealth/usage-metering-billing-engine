@@ -1,0 +1,39 @@
+# Alembic migrations
+
+Async setup for `postgresql+psycopg://` (psycopg 3). The URL comes from the
+`DATABASE_URL` environment variable, falling back to `Settings().database_url`,
+so **no credentials live in `alembic.ini`** (decision Q19).
+
+`compare_type=True` and `compare_server_default=True` are on: autogenerate must
+notice a `VARCHAR(10)` → `TEXT` change and a default added to a model.
+
+## Commands (PowerShell, project root, `.venv` active)
+
+    # what is applied now
+    alembic current
+
+    # apply every revision
+    alembic upgrade head
+
+    # roll the schema back to nothing
+    alembic downgrade base
+
+    # review the SQL without touching the database.
+    # NOTE: offline *downgrade* needs the explicit <fromrev>:<torev> form;
+    # `alembic downgrade base --sql` fails with
+    # "downgrade with --sql requires <fromrev>:<torev>".
+    alembic upgrade head --sql
+    alembic downgrade 0001_initial_schema:base --sql
+
+## Rules
+
+1. Never edit a revision that has been applied anywhere (CLAUDE.md §6.2).
+2. `alembic revision --autogenerate` may propose, but a human reviews and writes
+   the final file; the models in `app/models/` are the source of truth.
+3. Alembic applies `Base.metadata`'s naming convention, so name constraints with
+   the **short** form used in the models (`name="status_valid"`, which renders as
+   `ck_usage_records_status_valid`). Writing the expanded name in a revision
+   double-prefixes it — `tests/unit/test_migration_matches_models.py` fails if
+   that ever happens again.
+4. Money columns are `BIGINT` micro-dollars and timestamps are `TIMESTAMPTZ`
+   (invariant I1, docs/DATABASE.md).

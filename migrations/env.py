@@ -1,0 +1,85 @@
+"""Alembic environment - async, metadata-driven, no credentials in any file.
+
+Source: docs/ENGINEERING_SPEC.md section 1 ("Alembic (sync runner using the
+same driver)"), decision Q19 (URL from the environment, never in alembic.ini),
+invariant I11 (secrets only via env vars).
+
+The URL is resolved in this order:
+  1. $DATABASE_URL              - what CI or a one-off command sets
+  2. app.core.config.Settings() - which reads .env and validates it
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from logging.config import fileConfig
+
+from alembic import context
+from sqlalchemy import pool
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from app.core.config import Settings
+from app.db.base import Base
+from app.models import ALL_MODELS  # noqa: F401 - importing registers every table
+
+config = context.config
+
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = Base.metadata
+
+
+def _database_url() -> str:
+    url = os.environ.get("DATABASE_URL")
+    if url:
+        return url
+    return Settings().database_url
+
+
+def _compare_kwargs() -> dict[str, bool]:
+    # compare_type: catch VARCHAR(10) -> TEXT drift.
+    # compare_server_default: catch a default added in the model but not migrated.
+    return {"compare_type": True, "compare_server_default": True}
+
+
+def run_migrations_offline() -> None:
+    """Emit SQL to stdout without a DBAPI connection (`alembic ... --sql`)."""
+    context.configure(
+        url=_database_url(),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+        **_compare_kwargs(),
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def do_run_migrations(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata, **_compare_kwargs())
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def run_async_migrations() -> None:
+    configuration = config.get_section(config.config_ini_section, {})
+    configuration["sqlalchemy.url"] = _database_url()
+    connectable = async_engine_from_config(
+        configuration, prefix="sqlalchemy.", poolclass=pool.NullPool
+    )
+    async with connectable.connect() as connection:
+        await connection.run_sync(do_run_migrations)
+    await connectable.dispose()
+
+
+def run_migrations_online() -> None:
+    asyncio.run(run_async_migrations())
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
