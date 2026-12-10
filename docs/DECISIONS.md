@@ -41,7 +41,7 @@ Statuses: **Accepted** (locked) · **Accepted default** (recommended default app
 | P-15 | **Async stack**: SQLAlchemy `AsyncSession` + psycopg 3, async FastAPI | Matches report §4.3 and pytest-asyncio plan. |
 | P-1..P-6 | SHA-256 key hashing with 256-bit secrets; counters table + atomic UPDATE; rates as µ$ per 1M tokens; single rounding point; no `users` table; account reads stay open during 402 | From the Planning Pack |
 
-## Accepted (owner-confirmed D-11 to D-16)
+## Accepted (owner-confirmed D-11 to D-17)
 | ID | Decision | Reason |
 |---|---|---|
 | D-11 | Keep quota (UTC calendar month) decoupled from Stripe's billing period | Stripe period is informational; quota resets on UTC calendar month |
@@ -51,8 +51,10 @@ Statuses: **Accepted** (locked) · **Accepted default** (recommended default app
 | D-15 | Pin `SQLAlchemy[asyncio]>=2.0,<2.1`. Revisit the 2.1 upgrade after Phase 13, when a real test suite exists. | greenlet is not installed by default on 2.1 (it moved behind the `[asyncio]` extra) and the spec is locked to 2.0 (A-2). Owner chose Option A. Real result on the owner machine: SQLAlchemy 2.0.59 + greenlet 3.5.6, cp312 wheels |
 | D-16 | `app/services/pricing.py` (the pure token→µ$ functions and the single rounding point) is implemented in **Phase 7**, not Phase 10. Phase 10 keeps invoices, period close and the scheduler. | Phase 7 delivers the `/v1/usage/simulate` endpoint and `usage_records` rows, and both carry `cost_micro_usd` (`docs/API.md` §13, invariant I1). The ledger cannot be written without pricing, so pricing must exist by Phase 7 |
 
+| D-17 | **BUILD mode with batching** (owner-approved, time-limited). The agent may work on **2 phases per batch**, named by the owner; writes the code *and* the tests itself, runs them, and shows real output — never claiming a test passed unless it ran it. Anything the agent cannot run (the owner's Docker/PostgreSQL, Stripe) is handed to the owner as an exact PowerShell command, and the agent waits for the pasted output. Invariants I1–I13 and `docs/ENGINEERING_SPEC.md` still bind in full. Anything not fixed by the sources is resolved with **one batched question list at the start of the batch**, after which the batch proceeds on the answers — no guessing. Code stays small and readable; no new dependency without asking. Each batch ends with: files changed, exact commands to run, the tests the owner must paste, a 10-line "explain it to me" viva summary, the invariants checked, and a commit message — then stop. `docs/PROGRESS.md` stays **In Progress** until the owner says "verified". | Owner has limited time and asked for batched delivery; CLAUDE.md §2 updated to match |
+
 ## Open questions (need owner answer)
-- (none; D-11..D-16 answered)
+- (none; D-11..D-17 answered)
 
 ## Report/synopsis sync (items to update in the TMU report)
 - §3.3 outputs list and status codes: 409 is `email_taken` (`POST /tenants`) and `already_subscribed` (`POST /subscriptions`) in v1. The idempotency 409 `idempotency_in_progress` stays reserved and is not emitted (P-7).
